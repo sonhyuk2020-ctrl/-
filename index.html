@@ -1428,6 +1428,16 @@ class TrainGame {
           const prev = this.player.from;
           const curr = this.player.to;
           this.refillFuelIfJunction(curr);
+          if (this.playerTargetId !== null && curr === this.playerTargetId) {
+            this.player.t = 1;
+            this.player.velocity = 0;
+            const node = this.graph.nodeById.get(curr);
+            this.playerTargetId = null;
+            this.cachedRouteKey = "";
+            this.cachedRoutePath = [];
+            this.showToast(`${node.label} 도착!`);
+            break;
+          }
           this.player.from = curr;
           this.player.to = this.choosePlayerNextNode(curr, prev);
           this.player.t = 0;
@@ -1443,6 +1453,16 @@ class TrainGame {
           const curr = this.player.from;
           const prev = this.player.to;
           this.refillFuelIfJunction(curr);
+          if (this.playerTargetId !== null && curr === this.playerTargetId) {
+            this.player.t = 0;
+            this.player.velocity = 0;
+            const node = this.graph.nodeById.get(curr);
+            this.playerTargetId = null;
+            this.cachedRouteKey = "";
+            this.cachedRoutePath = [];
+            this.showToast(`${node.label} 도착!`);
+            break;
+          }
           const nextBack = this.choosePlayerNextNode(curr, prev);
           this.player.from = nextBack;
           this.player.to = curr;

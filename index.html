@@ -555,24 +555,24 @@ body {
     <!-- Bottom Controls -->
     <footer class="hud-bottom">
       <button class="ctrl-btn" id="btnBrake" type="button">
-        <span class="ctrl-title">감속 · 후진</span>
-        <span class="ctrl-sub">S / ↓</span>
+        <span class="ctrl-title">뒤로 이동</span>
+        <span class="ctrl-sub">S</span>
       </button>
 
       <button class="ctrl-btn primary" id="btnThrottle" type="button">
-        <span class="ctrl-title">가속 · 전진</span>
-        <span class="ctrl-sub" id="speedSub">0 km/h · W / ↑</span>
+        <span class="ctrl-title">앞으로 이동</span>
+        <span class="ctrl-sub" id="speedSub">0 km/h · W</span>
         <div class="ctrl-bar"><div class="ctrl-bar-fill" id="speedBar"></div></div>
       </button>
 
       <button class="ctrl-btn" id="btnSwitchNext" type="button">
-        <span class="ctrl-title">선로 전환</span>
-        <span class="ctrl-sub">좌클릭: 좌 / 우클릭: 우</span>
+        <span class="ctrl-title">선로 결정</span>
+        <span class="ctrl-sub">Q</span>
       </button>
 
       <button class="ctrl-btn" id="btnBoost" type="button">
-        <span class="ctrl-title">부스터</span>
-        <span class="ctrl-sub" id="boostSub">100% · Shift</span>
+        <span class="ctrl-title">가속</span>
+        <span class="ctrl-sub" id="boostSub">100% · Space</span>
         <div class="ctrl-bar"><div class="ctrl-bar-fill" id="boostBar"></div></div>
       </button>
     </footer>
@@ -587,9 +587,9 @@ body {
         </p>
 
         <ul class="rule-list" id="modalRules">
-          <li><strong>가속 · 감속/후진:</strong> [가속(W/↑)]과 [감속·후진(S/↓)]으로 속도·진행 방향 직접 제어</li>
-          <li><strong>선로 전환:</strong> 화면 분기점 탭 또는 [선로 전환(Space / A·D)]</li>
-          <li><strong>부스터:</strong> [부스터(Shift)]로 순간 급가속</li>
+          <li><strong>이동:</strong> 마우스로 역 클릭 또는 <strong>W</strong>(앞) · <strong>S</strong>(뒤)</li>
+          <li><strong>가속:</strong> <strong>Space</strong> 스페이스바로 순간 급가속</li>
+          <li><strong>선로 결정:</strong> <strong>Q</strong> 키로 다음 분기점 선로 선택</li>
         </ul>
 
         <div class="result-grid hidden" id="resultGrid">
@@ -1564,12 +1564,12 @@ class TrainGame {
     const v = this.player.velocity;
     const kmh = Math.round(Math.abs(v) * 0.55);
     const dirLabel = v > 5 ? "전진" : v < -5 ? "후진" : "정지";
-    this.speedSub.textContent = `${dirLabel} ${kmh} km/h · W/↑`;
+    this.speedSub.textContent = `${dirLabel} ${kmh} km/h · W`;
     const speedPct = Math.min(100, (Math.abs(v) / trainSpec.maxForwardSpeed) * 100);
     this.speedBar.style.width = `${speedPct.toFixed(0)}%`;
 
     this.boostBar.style.width = `${this.boostEnergy.toFixed(0)}%`;
-    this.boostSub.textContent = `${Math.round(this.boostEnergy)}% · Shift`;
+    this.boostSub.textContent = `${Math.round(this.boostEnergy)}% · Space`;
 
     this.btnThrottle.classList.toggle("active-hold", this.input.throttle);
     this.btnBrake.classList.toggle("brake-hold", this.input.brake);
@@ -2160,24 +2160,22 @@ class TrainGame {
     });
 
     window.addEventListener("keydown", (e) => {
-      if (e.code === "KeyW" || e.code === "ArrowUp") {
+      if (e.code === "KeyW") {
         e.preventDefault();
         if (this.state === State.PLAYING) this.input.throttle = true;
-      } else if (e.code === "KeyS" || e.code === "ArrowDown") {
+      } else if (e.code === "KeyS") {
         e.preventDefault();
         if (this.state === State.PLAYING) this.input.brake = true;
-      } else if (e.code === "KeyA" || e.code === "ArrowLeft") {
-        e.preventDefault();
-        if (this.state === State.PLAYING && !e.repeat) this.toggleNextJunction(-1);
-      } else if (e.code === "KeyD" || e.code === "ArrowRight") {
+      } else if (e.code === "KeyQ") {
         e.preventDefault();
         if (this.state === State.PLAYING && !e.repeat) this.toggleNextJunction(1);
       } else if (e.code === "Space") {
         e.preventDefault();
-        if (this.state === State.PLAYING && !e.repeat) this.toggleNextJunction(1);
-        else if (this.state === State.TITLE || this.state === State.GAMEOVER) this.startGame();
-      } else if (e.code === "ShiftLeft" || e.code === "ShiftRight") {
         if (this.state === State.PLAYING) this.input.boost = true;
+        else if (this.state === State.TITLE || this.state === State.GAMEOVER) {
+          this.startGame();
+          this.showToast(`${this.getActiveTrain().name} 출발!`);
+        }
       } else if (e.code === "KeyM") {
         this.toggleOverview();
       } else if (e.code === "Escape" || e.code === "KeyP") {
@@ -2186,9 +2184,9 @@ class TrainGame {
     });
 
     window.addEventListener("keyup", (e) => {
-      if (e.code === "KeyW" || e.code === "ArrowUp") this.input.throttle = false;
-      else if (e.code === "KeyS" || e.code === "ArrowDown") this.input.brake = false;
-      else if (e.code === "ShiftLeft" || e.code === "ShiftRight") this.input.boost = false;
+      if (e.code === "KeyW") this.input.throttle = false;
+      else if (e.code === "KeyS") this.input.brake = false;
+      else if (e.code === "Space") this.input.boost = false;
     });
   }
 }

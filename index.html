@@ -100,6 +100,10 @@ body {
   color: var(--accent-player);
 }
 
+.stat-value.highlight-gold {
+  color: var(--accent-switch);
+}
+
 .stat-value.segment {
   font-family: var(--font-sans);
   font-size: 14px;
@@ -516,6 +520,10 @@ body {
     <header class="hud-top">
       <div class="hud-group">
         <div class="stat-box">
+          <span class="stat-label">열차량</span>
+          <span class="stat-value highlight-gold" id="hudCars">0 / 5</span>
+        </div>
+        <div class="stat-box">
           <span class="stat-label">생존 시간</span>
           <span class="stat-value highlight" id="hudTime">00:00.0</span>
         </div>
@@ -583,13 +591,13 @@ body {
         <span class="modal-kicker" id="modalKicker">2D RAIL SURVIVAL PROTOTYPE</span>
         <h1 class="modal-title" id="modalTitle">기차게임</h1>
         <p class="modal-desc" id="modalDesc">
-          2차원 선로 위에서 추격 열차를 피해 최대한 오래 살아남으세요. 분기점을 직접 탭하거나 버튼으로 선로를 바꿔 따돌릴 수 있습니다.
+          추격 열차를 피해 서울 전역에 나타나는 황금 열차량 5개를 모아 연결하면 승리합니다.
         </p>
 
         <ul class="rule-list" id="modalRules">
+          <li><strong>목표:</strong> 황금 마커 역의 <strong>열차량 5개</strong>를 모으면 승리</li>
           <li><strong>이동:</strong> 마우스로 역 클릭 또는 <strong>W</strong>(앞) · <strong>S</strong>(뒤)</li>
-          <li><strong>가속:</strong> <strong>Space</strong> 스페이스바로 순간 급가속</li>
-          <li><strong>선로 결정:</strong> <strong>Q</strong> 키로 다음 분기점 선로 선택</li>
+          <li><strong>가속 · 선로:</strong> <strong>Space</strong> 가속 · <strong>Q</strong> 선로 결정</li>
         </ul>
 
         <div class="result-grid hidden" id="resultGrid">
@@ -724,6 +732,7 @@ const CONFIG = {
   fuelBoostDrainMultiplier: 1.85, // 부스터 사용 시 거리당 연료 소모 배율
   fuelRefillAtJunction: 32,
   fuelEmptyMaxSpeed: 90,
+  targetCars: 5,
 
   chaserBaseSpeed: 155,
   chaserSpeedRampPerMin: 35,
@@ -943,6 +952,7 @@ class TrainGame {
     this.ctx = this.canvas.getContext("2d");
 
     // HUD
+    this.hudCars = document.getElementById("hudCars");
     this.hudTime = document.getElementById("hudTime");
     this.hudSegment = document.getElementById("hudSegment");
     this.hudLineBadge = document.getElementById("hudLineBadge");
@@ -1035,6 +1045,8 @@ class TrainGame {
     this.boostEnergy = CONFIG.boostMax;
     this.fuel = trainSpec.fuelMax;
     this.fuelWarned = false;
+    this.collectedCars = 0;
+    this.carPickupNodeId = null;
     this.playerTargetId = null;
     this.cachedRouteKey = "";
     this.cachedRoutePath = [];
@@ -1067,6 +1079,81 @@ class TrainGame {
 
     this.cam.x = this.player.x;
     this.cam.y = this.player.y;
+    this.spawnCarPickup();
+  }
+
+  spawnCarPickup() {
+    const candidates = this.graph.nodes.filter((n) => {
+      if (n.id === this.carPickupNodeId) return false;
+      const d = Math.hypot(n.x - this.player.x, n.y - this.player.y);
+      return d >= 220 && d <= 1200;
+    });
+    const preferred = candidates.filter((n) => n.isJunction || MAJOR_STATION_NAMES.has(n.label));
+    const pool = preferred.length > 0 ? preferred : (candidates.length > 0 ? candidates : this.graph.nodes);
+    const picked = pool[Math.floor(Math.random() * pool.length)];
+    this.carPickupNodeId = picked ? picked.id : null;
+  }
+
+  checkCarPickup(forceNodeId = null) {
+    if (this.carPickupNodeId === null || this.state !== State.PLAYING) return;
+    const pickupNode = this.graph.nodeById.get(this.carPickupNodeId);
+    if (!pickupNode) return;
+    const hitByNode = forceNodeId !== null && forceNodeId === this.carPickupNodeId;
+    const hitByDist = Math.hypot(pickupNode.x - this.player.x, pickupNode.y - this.player.y) <= 32;
+    if (!hitByNode && !hitByDist) return;
+
+    this.collectedCars += 1;
+    // Celebratory gold spark burst
+    for (let i = 0; i < 16; i++) {
+      const ang = (Math.PI * 2 * i) / 16;
+      this.particles.push({
+        x: pickupNode.x,
+        y: pickupNode.y,
+        vx: Math.cos(ang) * (70 + Math.random() * 60),
+        vy: Math.sin(ang) * (70 + Math.random() * 60),
+        life: 0.45,
+        maxLife: 0.45,
+        color: i % 2 === 0 ? "#fbbf24" : "#fef08a"
+      });
+    }
+
+    if (this.collectedCars >= CONFIG.targetCars) {
+      this.carPickupNodeId = null;
+      this.gameWin();
+      return;
+    }
+
+    this.spawnCarPickup();
+    const nextNode = this.carPickupNodeId !== null ? this.graph.nodeById.get(this.carPickupNodeId) : null;
+    const nextHint = nextNode ? ` · 다음: ${nextNode.label}` : "";
+    this.showToast(`열차량 확보! (${this.collectedCars}/${CONFIG.targetCars})${nextHint}`);
+  }
+
+  gameWin() {
+    this.state = State.GAMEOVER;
+    this.input.throttle = false;
+    this.input.brake = false;
+    this.input.boost = false;
+
+    if (this.elapsedSec > this.bestSec) {
+      this.bestSec = this.elapsedSec;
+      localStorage.setItem(CONFIG.storageBestKey, String(this.bestSec.toFixed(2)));
+    }
+
+    this.modalKicker.textContent = "MISSION COMPLETE · VICTORY";
+    this.modalTitle.textContent = `승리! 열차량 ${CONFIG.targetCars}개 확보`;
+    this.modalDesc.textContent = `${this.getActiveTrain().name} 편성으로 추격을 뿌리치고 모든 열차량을 연결했습니다!`;
+    this.modalRules.classList.add("hidden");
+    this.resultGrid.classList.remove("hidden");
+    if (this.trainPicker) this.trainPicker.classList.remove("hidden");
+
+    this.resTime.textContent = this.formatTime(this.elapsedSec);
+    this.resBest.textContent = this.formatTime(this.bestSec);
+    this.resSwitches.textContent = `${this.switchCount}회`;
+    this.resNearMiss.textContent = `${this.nearMissCount}회`;
+
+    this.btnStart.textContent = "다시 도전하기";
+    this.overlay.classList.remove("hidden");
   }
 
   choosePlayerNextNode(currId, prevId) {
@@ -1330,6 +1417,8 @@ class TrainGame {
 
       const moveDelta = this.player.velocity * dt;
       this.advancePlayerManual(moveDelta);
+      this.checkCarPickup();
+      if (this.state !== State.PLAYING) return;
 
       // Fuel consumption strictly proportional to actual distance moved
       const movedDist = Math.abs(moveDelta);
@@ -1428,6 +1517,8 @@ class TrainGame {
           const prev = this.player.from;
           const curr = this.player.to;
           this.refillFuelIfJunction(curr);
+          this.checkCarPickup(curr);
+          if (this.state !== State.PLAYING) return;
           if (this.playerTargetId !== null && curr === this.playerTargetId) {
             this.player.t = 1;
             this.player.velocity = 0;
@@ -1453,6 +1544,8 @@ class TrainGame {
           const curr = this.player.from;
           const prev = this.player.to;
           this.refillFuelIfJunction(curr);
+          this.checkCarPickup(curr);
+          if (this.state !== State.PLAYING) return;
           if (this.playerTargetId !== null && curr === this.playerTargetId) {
             this.player.t = 0;
             this.player.velocity = 0;
@@ -1561,6 +1654,7 @@ class TrainGame {
   }
 
   syncHud(minDist, boostActive) {
+    if (this.hudCars) this.hudCars.textContent = `${this.collectedCars} / ${CONFIG.targetCars}`;
     this.hudTime.textContent = this.formatTime(this.elapsedSec);
     const fromName = this.graph.nodeById.get(this.player.from).label;
     const toName = this.graph.nodeById.get(this.player.to).label;
@@ -1972,6 +2066,39 @@ class TrainGame {
       ctx.stroke();
     }
 
+    // Golden Train Car Pickup Marker
+    if (this.carPickupNodeId !== null) {
+      const pick = this.graph.nodeById.get(this.carPickupNodeId);
+      if (pick) {
+        const invZ = 1 / Math.max(0.24, Math.min(1.1, cam.zoom));
+        const pulse = (14 + Math.sin(performance.now() * 0.009) * 5) * invZ;
+        ctx.save();
+        ctx.strokeStyle = "#fbbf24";
+        ctx.lineWidth = 3.2 * invZ;
+        ctx.beginPath();
+        ctx.arc(pick.x, pick.y, pulse, 0, Math.PI * 2);
+        ctx.stroke();
+
+        // Mini gold car icon
+        ctx.fillStyle = "#f59e0b";
+        ctx.strokeStyle = "#fef08a";
+        ctx.lineWidth = 1.6 * invZ;
+        const w = 16 * invZ, h = 10 * invZ;
+        ctx.beginPath();
+        ctx.roundRect(pick.x - w / 2, pick.y - h / 2 - 14 * invZ, w, h, 3 * invZ);
+        ctx.fill();
+        ctx.stroke();
+
+        // Small tag label
+        ctx.font = `800 ${Math.round(10 * invZ)}px Pretendard, sans-serif`;
+        ctx.textAlign = "center";
+        ctx.textBaseline = "bottom";
+        ctx.fillStyle = "#fef08a";
+        ctx.fillText(`열차량 · ${pick.label}`, pick.x, pick.y - 22 * invZ);
+        ctx.restore();
+      }
+    }
+
     // Boost particles
     const pScale = Math.max(0.12, Math.min(0.65, 0.44 / Math.max(0.8, cam.zoom * 0.9)));
     for (const p of this.particles) {
@@ -1995,7 +2122,12 @@ class TrainGame {
   drawTrainConsist(train, isChaser) {
     const { ctx } = this;
     const trScale = Math.max(0.12, Math.min(0.65, 0.44 / Math.max(0.8, this.cam.zoom * 0.9)));
-    const carOffsets = [54 * trScale, 28 * trScale]; // 2 trailing cars scaled to match station size
+    const extraCars = isChaser ? 0 : Math.min(CONFIG.targetCars, this.collectedCars);
+    const totalCars = 2 + extraCars;
+    const carOffsets = [];
+    for (let i = totalCars; i >= 1; i--) {
+      carOffsets.push((2 + i * 26) * trScale);
+    }
     const specColors = this.getActiveTrain().colors;
 
     // Draw trailing passenger/armored cars from back to front

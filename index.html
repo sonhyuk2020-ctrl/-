@@ -104,6 +104,57 @@ body {
   color: var(--accent-switch);
 }
 
+.car-box {
+  min-width: 112px;
+  gap: 5px;
+}
+
+.car-slots {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.car-slot {
+  position: relative;
+  width: 18px;
+  height: 11px;
+  border-radius: 3px;
+  background: #1a2432;
+  border: 1.5px solid #475569;
+  transition: background 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease;
+}
+
+.car-slot::before,
+.car-slot::after {
+  content: "";
+  position: absolute;
+  bottom: -3px;
+  width: 3.5px;
+  height: 3.5px;
+  border-radius: 50%;
+  background: #475569;
+}
+
+.car-slot::before {
+  left: 3px;
+}
+
+.car-slot::after {
+  right: 3px;
+}
+
+.car-slot.filled {
+  background: linear-gradient(180deg, #fde047 0%, #f59e0b 100%);
+  border-color: #fef08a;
+  box-shadow: 0 0 8px rgba(251, 191, 36, 0.55);
+}
+
+.car-slot.filled::before,
+.car-slot.filled::after {
+  background: #fef08a;
+}
+
 .stat-value.segment {
   font-family: var(--font-sans);
   font-size: 14px;
@@ -519,9 +570,15 @@ body {
     <!-- Top HUD -->
     <header class="hud-top">
       <div class="hud-group">
-        <div class="stat-box">
-          <span class="stat-label">열차량</span>
-          <span class="stat-value highlight-gold" id="hudCars">0 / 5</span>
+        <div class="stat-box car-box">
+          <span class="stat-label" id="hudCarsLabel">열차량 0/5</span>
+          <div class="car-slots" id="hudCarSlots" aria-label="수집한 열차량">
+            <span class="car-slot"></span>
+            <span class="car-slot"></span>
+            <span class="car-slot"></span>
+            <span class="car-slot"></span>
+            <span class="car-slot"></span>
+          </div>
         </div>
         <div class="stat-box">
           <span class="stat-label">생존 시간</span>
@@ -952,7 +1009,8 @@ class TrainGame {
     this.ctx = this.canvas.getContext("2d");
 
     // HUD
-    this.hudCars = document.getElementById("hudCars");
+    this.hudCarsLabel = document.getElementById("hudCarsLabel");
+    this.hudCarSlots = document.getElementById("hudCarSlots");
     this.hudTime = document.getElementById("hudTime");
     this.hudSegment = document.getElementById("hudSegment");
     this.hudLineBadge = document.getElementById("hudLineBadge");
@@ -1654,7 +1712,13 @@ class TrainGame {
   }
 
   syncHud(minDist, boostActive) {
-    if (this.hudCars) this.hudCars.textContent = `${this.collectedCars} / ${CONFIG.targetCars}`;
+    if (this.hudCarsLabel) this.hudCarsLabel.textContent = `열차량 ${this.collectedCars}/${CONFIG.targetCars}`;
+    if (this.hudCarSlots) {
+      const slots = this.hudCarSlots.children;
+      for (let i = 0; i < slots.length; i++) {
+        slots[i].classList.toggle("filled", i < this.collectedCars);
+      }
+    }
     this.hudTime.textContent = this.formatTime(this.elapsedSec);
     const fromName = this.graph.nodeById.get(this.player.from).label;
     const toName = this.graph.nodeById.get(this.player.to).label;
@@ -2066,35 +2130,77 @@ class TrainGame {
       ctx.stroke();
     }
 
-    // Golden Train Car Pickup Marker
+    // Golden Train Car Pickup Marker (clean pill badge + pointer stem + car icon)
     if (this.carPickupNodeId !== null) {
       const pick = this.graph.nodeById.get(this.carPickupNodeId);
       if (pick) {
-        const invZ = 1 / Math.max(0.24, Math.min(1.1, cam.zoom));
-        const pulse = (14 + Math.sin(performance.now() * 0.009) * 5) * invZ;
+        const invZ = 1 / Math.max(0.24, Math.min(1.15, cam.zoom));
+        const pulse = (12 + Math.sin(performance.now() * 0.008) * 3.5) * invZ;
         ctx.save();
-        ctx.strokeStyle = "#fbbf24";
-        ctx.lineWidth = 3.2 * invZ;
+
+        // Pulsing beacon ring around the actual station dot
+        ctx.strokeStyle = "rgba(251, 191, 36, 0.9)";
+        ctx.lineWidth = 2.6 * invZ;
         ctx.beginPath();
         ctx.arc(pick.x, pick.y, pulse, 0, Math.PI * 2);
         ctx.stroke();
 
-        // Mini gold car icon
-        ctx.fillStyle = "#f59e0b";
-        ctx.strokeStyle = "#fef08a";
-        ctx.lineWidth = 1.6 * invZ;
-        const w = 16 * invZ, h = 10 * invZ;
+        // Floating pill badge positioned above the station so it never hides the dot or line pill
+        const badgeText = `열차량 · ${pick.label}`;
+        const fontPx = 10.5 * invZ;
+        ctx.font = `800 ${fontPx}px Pretendard, sans-serif`;
+        const textW = ctx.measureText(badgeText).width;
+        const iconW = 14 * invZ;
+        const padX = 7 * invZ;
+        const gap = 5 * invZ;
+        const bw = padX * 2 + iconW + gap + textW;
+        const bh = 20 * invZ;
+        const bx = pick.x - bw / 2;
+        const by = pick.y - 26 * invZ - bh;
+
+        // Pointer stem
+        ctx.fillStyle = "#fbbf24";
         ctx.beginPath();
-        ctx.roundRect(pick.x - w / 2, pick.y - h / 2 - 14 * invZ, w, h, 3 * invZ);
+        ctx.moveTo(pick.x - 4 * invZ, by + bh);
+        ctx.lineTo(pick.x + 4 * invZ, by + bh);
+        ctx.lineTo(pick.x, pick.y - 16 * invZ);
+        ctx.closePath();
+        ctx.fill();
+
+        // Dark pill background with crisp gold outline
+        ctx.fillStyle = "rgba(15, 23, 42, 0.94)";
+        ctx.strokeStyle = "#fbbf24";
+        ctx.lineWidth = 1.8 * invZ;
+        ctx.beginPath();
+        ctx.roundRect(bx, by, bw, bh, 999);
         ctx.fill();
         ctx.stroke();
 
-        // Small tag label
-        ctx.font = `800 ${Math.round(10 * invZ)}px Pretendard, sans-serif`;
-        ctx.textAlign = "center";
-        ctx.textBaseline = "bottom";
+        // Mini train-car side-profile icon (body + windows + wheels)
+        const ix = bx + padX;
+        const iy = by + bh / 2;
+        ctx.fillStyle = "#f59e0b";
+        ctx.strokeStyle = "#fef08a";
+        ctx.lineWidth = 1 * invZ;
+        ctx.beginPath();
+        ctx.roundRect(ix, iy - 4.5 * invZ, iconW, 7.5 * invZ, 2 * invZ);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = "#1e293b";
+        ctx.fillRect(ix + 2 * invZ, iy - 2.8 * invZ, 3.5 * invZ, 2.5 * invZ);
+        ctx.fillRect(ix + 8 * invZ, iy - 2.8 * invZ, 3.5 * invZ, 2.5 * invZ);
         ctx.fillStyle = "#fef08a";
-        ctx.fillText(`열차량 · ${pick.label}`, pick.x, pick.y - 22 * invZ);
+        ctx.beginPath();
+        ctx.arc(ix + 3.5 * invZ, iy + 4 * invZ, 1.4 * invZ, 0, Math.PI * 2);
+        ctx.arc(ix + iconW - 3.5 * invZ, iy + 4 * invZ, 1.4 * invZ, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Crisp label text
+        ctx.textAlign = "left";
+        ctx.textBaseline = "middle";
+        ctx.fillStyle = "#fef08a";
+        ctx.fillText(badgeText, ix + iconW + gap, iy + 0.5 * invZ);
+
         ctx.restore();
       }
     }

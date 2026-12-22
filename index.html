@@ -398,6 +398,86 @@ body {
   color: var(--text-main);
 }
 
+.hidden {
+  display: none !important;
+}
+
+.train-picker {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.train-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  padding: 0;
+  border-radius: 12px;
+  border: 1.5px solid #2d3c4e;
+  background: #10161e;
+  color: var(--text-main);
+  text-align: left;
+  cursor: pointer;
+  overflow: hidden;
+  transition: border-color 0.15s ease, transform 0.08s ease, box-shadow 0.15s ease;
+}
+
+.train-card:active {
+  transform: scale(0.98);
+}
+
+.train-card.selected[data-train="ktx"] {
+  border-color: #38bdf8;
+  box-shadow: 0 0 0 1px rgba(56, 189, 248, 0.35), 0 6px 18px rgba(0, 82, 164, 0.28);
+  background: #111f30;
+}
+
+.train-card.selected[data-train="srt"] {
+  border-color: #e879f9;
+  box-shadow: 0 0 0 1px rgba(232, 121, 249, 0.35), 0 6px 18px rgba(106, 27, 77, 0.32);
+  background: #211220;
+}
+
+.train-livery {
+  height: 10px;
+  width: 100%;
+}
+
+.train-livery.ktx {
+  background: linear-gradient(90deg, #003876 0%, #0052a4 55%, #e2e8f0 100%);
+}
+
+.train-livery.srt {
+  background: linear-gradient(90deg, #4a1036 0%, #7c1f57 55%, #e879f9 100%);
+}
+
+.train-card-body {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 10px 11px 11px;
+}
+
+.train-name {
+  font-family: var(--font-mono);
+  font-size: 16px;
+  font-weight: 800;
+  color: #f8fafc;
+}
+
+.train-role {
+  font-size: 12px;
+  font-weight: 700;
+  color: #cbd5e1;
+}
+
+.train-spec {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  color: var(--text-muted);
+}
+
 .btn-start {
   min-height: 48px;
   border: none;
@@ -531,6 +611,25 @@ body {
           </div>
         </div>
 
+        <div class="train-picker" id="trainPicker">
+          <button class="train-card selected" type="button" data-train="ktx">
+            <div class="train-livery ktx"></div>
+            <div class="train-card-body">
+              <strong class="train-name">KTX</strong>
+              <span class="train-role">고속 · 대용량</span>
+              <span class="train-spec">속도 255 · 연료 115%</span>
+            </div>
+          </button>
+          <button class="train-card" type="button" data-train="srt">
+            <div class="train-livery srt"></div>
+            <div class="train-card-body">
+              <strong class="train-name">SRT</strong>
+              <span class="train-role">가속 · 고연비</span>
+              <span class="train-spec">가속 +25% · 연비 +20%</span>
+            </div>
+          </button>
+        </div>
+
         <button class="btn-start" id="btnStart" type="button">출발하기</button>
       </div>
     </section>
@@ -550,6 +649,55 @@ const RAIL_EDGES = [["4.19민주묘지", "가오리", "#B0CE18", "우이신설"]
  * - Data loaded from rail_data.js (KOREA_OUTLINE, STATIONS, RAIL_EDGES, MAJOR_STATION_NAMES)
  * - Fast Min-Heap Dijkstra + Viewport Culling for smooth 60fps across 975 stations
  */
+
+const TRAINS = {
+  ktx: {
+    id: "ktx",
+    name: "KTX",
+    maxForwardSpeed: 255,
+    maxReverseSpeed: 165,
+    accel: 520,
+    boostMultiplier: 1.55,
+    boostRegenPerSec: 18,
+    fuelMax: 115,
+    fuelDrainPerUnit: 0.012,
+    fuelBoostDrainMultiplier: 1.85,
+    colors: {
+      locoFill: "#0052a4",
+      locoStroke: "#7dd3fc",
+      carFill: "#e2e8f0",
+      carStroke: "#38bdf8",
+      stripe: "#0052a4",
+      window: "#0f172a",
+      windshield: "#082f49",
+      beam: "rgba(56, 189, 248, 0.25)",
+      glow: "#38bdf8"
+    }
+  },
+  srt: {
+    id: "srt",
+    name: "SRT",
+    maxForwardSpeed: 240,
+    maxReverseSpeed: 170,
+    accel: 650,
+    boostMultiplier: 1.6,
+    boostRegenPerSec: 23,
+    fuelMax: 100,
+    fuelDrainPerUnit: 0.0096,
+    fuelBoostDrainMultiplier: 1.65,
+    colors: {
+      locoFill: "#7c1f57",
+      locoStroke: "#f0abfc",
+      carFill: "#f5e9f0",
+      carStroke: "#c026d3",
+      stripe: "#6a1b4d",
+      window: "#2d0b22",
+      windshield: "#2e0820",
+      beam: "rgba(232, 121, 249, 0.26)",
+      glow: "#e879f9"
+    }
+  }
+};
 
 // ============================================================================
 // 1. TUNABLE GAMEPLAY CONFIG
@@ -826,8 +974,10 @@ class TrainGame {
     this.resBest = document.getElementById("resBest");
     this.resSwitches = document.getElementById("resSwitches");
     this.resNearMiss = document.getElementById("resNearMiss");
+    this.trainPicker = document.getElementById("trainPicker");
     this.btnStart = document.getElementById("btnStart");
 
+    this.selectedTrainId = localStorage.getItem("train_game_model") === "srt" ? "srt" : "ktx";
     this.bestSec = parseFloat(localStorage.getItem(CONFIG.storageBestKey) || "0") || 0;
     this.particles = [];
 
@@ -848,11 +998,32 @@ class TrainGame {
     this.toastTimer = 0;
 
     this.bindEvents();
+    this.syncTrainPickerUI();
     this.resize();
     requestAnimationFrame((t) => this.loop(t));
   }
 
+  getActiveTrain() {
+    return TRAINS[this.selectedTrainId] || TRAINS.ktx;
+  }
+
+  selectTrain(trainId) {
+    if (!TRAINS[trainId]) return;
+    this.selectedTrainId = trainId;
+    localStorage.setItem("train_game_model", trainId);
+    this.syncTrainPickerUI();
+  }
+
+  syncTrainPickerUI() {
+    if (!this.trainPicker) return;
+    const cards = this.trainPicker.querySelectorAll(".train-card");
+    cards.forEach((c) => {
+      c.classList.toggle("selected", c.dataset.train === this.selectedTrainId);
+    });
+  }
+
   resetWorld() {
+    const trainSpec = this.getActiveTrain();
     this.graph = buildMetroGraph();
     this.elapsedSec = 0;
     this.switchCount = 0;
@@ -861,7 +1032,7 @@ class TrainGame {
     this.spawnedSecondChaser = false;
 
     this.boostEnergy = CONFIG.boostMax;
-    this.fuel = CONFIG.fuelMax;
+    this.fuel = trainSpec.fuelMax;
     this.fuelWarned = false;
     this.playerTargetId = null;
     this.cachedRouteKey = "";
@@ -1006,6 +1177,7 @@ class TrainGame {
       this.modalDesc.textContent = "잠시 숨을 고르세요. 준비되면 바로 이어서 달릴 수 있습니다.";
       this.modalRules.classList.remove("hidden");
       this.resultGrid.classList.add("hidden");
+      if (this.trainPicker) this.trainPicker.classList.add("hidden");
       this.btnStart.textContent = "계속 달리기";
       this.overlay.classList.remove("hidden");
     } else if (this.state === State.PAUSED) {
@@ -1031,6 +1203,7 @@ class TrainGame {
     this.modalDesc.textContent = "1~9호선 환승역을 꺾어 추격자의 동선을 꼬아 보세요.";
     this.modalRules.classList.add("hidden");
     this.resultGrid.classList.remove("hidden");
+    if (this.trainPicker) this.trainPicker.classList.remove("hidden");
 
     this.resTime.textContent = this.formatTime(this.elapsedSec);
     this.resBest.textContent = this.formatTime(this.bestSec);
@@ -1072,19 +1245,20 @@ class TrainGame {
         this.showToast("경고: 2번 추격 열차 투입!");
       }
 
+      const trainSpec = this.getActiveTrain();
       const hasFuel = this.fuel > 0;
       const boostActive = hasFuel && this.input.boost && this.boostEnergy > 1 && Math.abs(this.player.velocity) > 5;
       if (boostActive) {
         this.boostEnergy = Math.max(0, this.boostEnergy - CONFIG.boostDrainPerSec * dt);
       } else {
-        this.boostEnergy = Math.min(CONFIG.boostMax, this.boostEnergy + CONFIG.boostRegenPerSec * dt);
+        this.boostEnergy = Math.min(CONFIG.boostMax, this.boostEnergy + trainSpec.boostRegenPerSec * dt);
       }
 
       const maxFwd = hasFuel
-        ? CONFIG.playerMaxForwardSpeed * (boostActive ? CONFIG.playerBoostMultiplier : 1)
+        ? trainSpec.maxForwardSpeed * (boostActive ? trainSpec.boostMultiplier : 1)
         : CONFIG.fuelEmptyMaxSpeed;
       const maxRev = hasFuel
-        ? CONFIG.playerMaxReverseSpeed * (boostActive ? CONFIG.playerBoostMultiplier : 1)
+        ? trainSpec.maxReverseSpeed * (boostActive ? trainSpec.boostMultiplier : 1)
         : CONFIG.fuelEmptyMaxSpeed * 0.7;
 
       // Manual keyboard/button overrides click-to-move target
@@ -1128,11 +1302,11 @@ class TrainGame {
               this.player.velocity = Math.max(80, Math.abs(this.player.velocity));
             }
           }
-          const accel = CONFIG.playerAccel * (boostActive ? 1.5 : 1);
+          const accel = trainSpec.accel * (boostActive ? 1.5 : 1);
           this.player.velocity = Math.min(maxFwd, Math.max(0, this.player.velocity) + accel * dt);
         }
       } else if (this.input.throttle && !this.input.brake) {
-        const accel = CONFIG.playerAccel * (boostActive ? 1.5 : 1);
+        const accel = trainSpec.accel * (boostActive ? 1.5 : 1);
         if (this.player.velocity > maxFwd) {
           this.player.velocity = Math.max(maxFwd, this.player.velocity - CONFIG.playerCoastDrag * 1.5 * dt);
         } else {
@@ -1159,14 +1333,15 @@ class TrainGame {
       // Fuel consumption strictly proportional to actual distance moved
       const movedDist = Math.abs(moveDelta);
       if (movedDist > 0.001 && this.fuel > 0) {
-        const drainRate = CONFIG.fuelDrainPerUnit * (boostActive ? CONFIG.fuelBoostDrainMultiplier : 1);
+        const drainRate = trainSpec.fuelDrainPerUnit * (boostActive ? trainSpec.fuelBoostDrainMultiplier : 1);
         this.fuel = Math.max(0, this.fuel - movedDist * drainRate);
       }
 
-      if (this.fuel <= 25 && !this.fuelWarned) {
+      const fuelRatioPct = (this.fuel / trainSpec.fuelMax) * 100;
+      if (fuelRatioPct <= 25 && !this.fuelWarned) {
         this.fuelWarned = true;
         this.showToast("연료 부족! 환승역으로 이동하세요");
-      } else if (this.fuel > 35) {
+      } else if (fuelRatioPct > 35) {
         this.fuelWarned = false;
       }
 
@@ -1278,12 +1453,13 @@ class TrainGame {
   }
 
   refillFuelIfJunction(nodeId) {
+    const trainSpec = this.getActiveTrain();
     const node = this.graph.nodeById.get(nodeId);
-    if (node && node.isJunction && this.fuel < CONFIG.fuelMax) {
-      const prevFuel = this.fuel;
-      this.fuel = Math.min(CONFIG.fuelMax, this.fuel + CONFIG.fuelRefillAtJunction);
-      if (prevFuel < 92) {
-        this.showToast(`${node.label} 연료 보급 +${CONFIG.fuelRefillAtJunction}%`);
+    if (node && node.isJunction && this.fuel < trainSpec.fuelMax) {
+      const prevRatio = (this.fuel / trainSpec.fuelMax) * 100;
+      this.fuel = Math.min(trainSpec.fuelMax, this.fuel + CONFIG.fuelRefillAtJunction);
+      if (prevRatio < 92) {
+        this.showToast(`${node.label} 연료 보급 +${CONFIG.fuelRefillAtJunction}`);
       }
     }
   }
@@ -1375,9 +1551,10 @@ class TrainGame {
     }
     this.hudChasers.textContent = `추격자 ${this.chasers.length}대 · 거리`;
 
-    const fuelPct = Math.round(this.fuel);
-    this.hudFuelLabel.textContent = fuelPct <= 0 ? "연료 고갈!" : `연료 ${fuelPct}%`;
-    this.fuelFill.style.width = `${fuelPct}%`;
+    const trainSpec = this.getActiveTrain();
+    const fuelPct = Math.round((this.fuel / trainSpec.fuelMax) * 100);
+    this.hudFuelLabel.textContent = fuelPct <= 0 ? "연료 고갈!" : `연료 ${fuelPct}% (${trainSpec.name})`;
+    this.fuelFill.style.width = `${Math.max(0, Math.min(100, fuelPct))}%`;
     this.fuelFill.classList.toggle("low", fuelPct <= 25);
 
     const dangerPct = Math.max(0, Math.min(100, (1 - (minDist - 22) / 520) * 100));
@@ -1387,7 +1564,7 @@ class TrainGame {
     const kmh = Math.round(Math.abs(v) * 0.55);
     const dirLabel = v > 5 ? "전진" : v < -5 ? "후진" : "정지";
     this.speedSub.textContent = `${dirLabel} ${kmh} km/h · W/↑`;
-    const speedPct = Math.min(100, (Math.abs(v) / CONFIG.playerMaxForwardSpeed) * 100);
+    const speedPct = Math.min(100, (Math.abs(v) / trainSpec.maxForwardSpeed) * 100);
     this.speedBar.style.width = `${speedPct.toFixed(0)}%`;
 
     this.boostBar.style.width = `${this.boostEnergy.toFixed(0)}%`;
@@ -1718,6 +1895,7 @@ class TrainGame {
     const { ctx } = this;
     const trScale = Math.max(0.12, Math.min(0.65, 0.44 / Math.max(0.8, this.cam.zoom * 0.9)));
     const carOffsets = [54 * trScale, 28 * trScale]; // 2 trailing cars scaled to match station size
+    const specColors = this.getActiveTrain().colors;
 
     // Draw trailing passenger/armored cars from back to front
     for (const offset of carOffsets) {
@@ -1732,8 +1910,8 @@ class TrainGame {
       ctx.fillRect(10, -2, 8, 4);
 
       // Car body
-      ctx.fillStyle = isChaser ? "#7f1d1d" : "#1e293b";
-      ctx.strokeStyle = isChaser ? "#ff4757" : "#38bdf8";
+      ctx.fillStyle = isChaser ? "#7f1d1d" : specColors.carFill;
+      ctx.strokeStyle = isChaser ? "#ff4757" : specColors.carStroke;
       ctx.lineWidth = 1.6;
       ctx.beginPath();
       ctx.roundRect(-12, -8, 24, 16, 4);
@@ -1741,10 +1919,10 @@ class TrainGame {
       ctx.stroke();
 
       // Side livery stripe + windows
-      ctx.fillStyle = isChaser ? "#ef4444" : "#0ea5e9";
+      ctx.fillStyle = isChaser ? "#ef4444" : specColors.stripe;
       ctx.fillRect(-10, -1.5, 20, 3);
 
-      ctx.fillStyle = isChaser ? "#fca5a5" : "#bae6fd";
+      ctx.fillStyle = isChaser ? "#fca5a5" : specColors.window;
       for (let wx = -8; wx <= 4; wx += 6) {
         ctx.fillRect(wx, -6, 4, 3);
         ctx.fillRect(wx, 3, 4, 3);
@@ -1758,12 +1936,12 @@ class TrainGame {
     ctx.rotate(train.angle);
     ctx.scale(trScale, trScale);
 
-    const glowColor = isChaser ? "#ff4757" : "#22d3ee";
+    const glowColor = isChaser ? "#ff4757" : specColors.glow;
     ctx.shadowColor = glowColor;
     ctx.shadowBlur = 0;
 
     // Headlight beam
-    ctx.fillStyle = isChaser ? "rgba(255, 71, 87, 0.26)" : "rgba(34, 211, 238, 0.24)";
+    ctx.fillStyle = isChaser ? "rgba(255, 71, 87, 0.26)" : specColors.beam;
     ctx.beginPath();
     ctx.moveTo(18, -5);
     ctx.lineTo(56, -16);
@@ -1773,8 +1951,8 @@ class TrainGame {
     ctx.fill();
 
     // Locomotive chassis
-    ctx.fillStyle = isChaser ? "#991b1b" : "#0284c7";
-    ctx.strokeStyle = isChaser ? "#ff6b81" : "#67e8f9";
+    ctx.fillStyle = isChaser ? "#991b1b" : specColors.locoFill;
+    ctx.strokeStyle = isChaser ? "#ff6b81" : specColors.locoStroke;
     ctx.lineWidth = 1.8;
     ctx.beginPath();
     ctx.roundRect(-15, -9.5, 33, 19, [4, 9, 9, 4]);
@@ -1783,7 +1961,7 @@ class TrainGame {
     ctx.shadowBlur = 0;
 
     // Aerodynamic windshield
-    ctx.fillStyle = isChaser ? "#450a0a" : "#082f49";
+    ctx.fillStyle = isChaser ? "#450a0a" : specColors.windshield;
     ctx.beginPath();
     ctx.roundRect(6, -6.5, 8, 13, [2, 5, 5, 2]);
     ctx.fill();
@@ -1869,8 +2047,20 @@ class TrainGame {
 
     this.btnStart.addEventListener("click", () => {
       if (this.state === State.PAUSED) this.togglePause();
-      else this.startGame();
+      else {
+        this.startGame();
+        this.showToast(`${this.getActiveTrain().name} 출발!`);
+      }
     });
+
+    if (this.trainPicker) {
+      this.trainPicker.addEventListener("click", (e) => {
+        const card = e.target.closest(".train-card");
+        if (card && card.dataset.train) {
+          this.selectTrain(card.dataset.train);
+        }
+      });
+    }
 
     this.btnOverview.addEventListener("click", () => this.toggleOverview());
 

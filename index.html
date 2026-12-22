@@ -571,9 +571,8 @@ const CONFIG = {
   boostRegenPerSec: 18,
 
   fuelMax: 100,
-  fuelIdleDrainPerSec: 0.35,
-  fuelDriveDrainPerSec: 2.8,
-  fuelBoostExtraDrainPerSec: 4.0,
+  fuelDrainPerUnit: 0.012,       // 이동 거리(월드 단위) 1당 연료 소모 (100단위당 1.2%)
+  fuelBoostDrainMultiplier: 1.85, // 부스터 사용 시 거리당 연료 소모 배율
   fuelRefillAtJunction: 32,
   fuelEmptyMaxSpeed: 90,
 
@@ -1081,19 +1080,6 @@ class TrainGame {
         this.boostEnergy = Math.min(CONFIG.boostMax, this.boostEnergy + CONFIG.boostRegenPerSec * dt);
       }
 
-      // Fuel consumption
-      const speedRatio = Math.min(1, Math.abs(this.player.velocity) / CONFIG.playerMaxForwardSpeed);
-      let fuelDrain = CONFIG.fuelIdleDrainPerSec + CONFIG.fuelDriveDrainPerSec * speedRatio;
-      if (boostActive) fuelDrain += CONFIG.fuelBoostExtraDrainPerSec;
-      this.fuel = Math.max(0, this.fuel - fuelDrain * dt);
-
-      if (this.fuel <= 25 && !this.fuelWarned) {
-        this.fuelWarned = true;
-        this.showToast("연료 부족! 환승역으로 이동하세요");
-      } else if (this.fuel > 35) {
-        this.fuelWarned = false;
-      }
-
       const maxFwd = hasFuel
         ? CONFIG.playerMaxForwardSpeed * (boostActive ? CONFIG.playerBoostMultiplier : 1)
         : CONFIG.fuelEmptyMaxSpeed;
@@ -1167,7 +1153,22 @@ class TrainGame {
         }
       }
 
-      this.advancePlayerManual(this.player.velocity * dt);
+      const moveDelta = this.player.velocity * dt;
+      this.advancePlayerManual(moveDelta);
+
+      // Fuel consumption strictly proportional to actual distance moved
+      const movedDist = Math.abs(moveDelta);
+      if (movedDist > 0.001 && this.fuel > 0) {
+        const drainRate = CONFIG.fuelDrainPerUnit * (boostActive ? CONFIG.fuelBoostDrainMultiplier : 1);
+        this.fuel = Math.max(0, this.fuel - movedDist * drainRate);
+      }
+
+      if (this.fuel <= 25 && !this.fuelWarned) {
+        this.fuelWarned = true;
+        this.showToast("연료 부족! 환승역으로 이동하세요");
+      } else if (this.fuel > 35) {
+        this.fuelWarned = false;
+      }
 
       const chaserSpeed = CONFIG.chaserBaseSpeed + (this.elapsedSec / 60) * CONFIG.chaserSpeedRampPerMin;
       let minDist = Infinity;

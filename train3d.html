@@ -1253,10 +1253,10 @@ function createCarModel(spec, golden) {
   const g = new THREE.Group();
   let bodyMat, roofMat, stripeMat, glassMat;
   if (golden) {
-    bodyMat = new THREE.MeshStandardMaterial({ color: 0xf7c948, roughness: 0.28, metalness: 0.82, emissive: 0x9a6400, emissiveIntensity: 0.55 });
-    roofMat = new THREE.MeshStandardMaterial({ color: 0xffe08a, roughness: 0.3, metalness: 0.8, emissive: 0x8a5a00, emissiveIntensity: 0.5 });
-    stripeMat = new THREE.MeshBasicMaterial({ color: 0xfff6c4 });
-    glassMat = new THREE.MeshStandardMaterial({ color: 0x3d2600, roughness: 0.2, metalness: 0.5, emissive: 0x241400, emissiveIntensity: 0.6 });
+    bodyMat = new THREE.MeshStandardMaterial({ color: 0xffd23f, roughness: 0.3, metalness: 0.55, emissive: 0xffa000, emissiveIntensity: 0.7 });
+    roofMat = new THREE.MeshStandardMaterial({ color: 0xffe68a, roughness: 0.3, metalness: 0.5, emissive: 0xffb300, emissiveIntensity: 0.65 });
+    stripeMat = new THREE.MeshBasicMaterial({ color: 0xfff8cf });
+    glassMat = new THREE.MeshStandardMaterial({ color: 0x4a2e00, roughness: 0.2, metalness: 0.5, emissive: 0x2e1a00, emissiveIntensity: 0.6 });
   } else {
     bodyMat = new THREE.MeshStandardMaterial({ color: c.silver, roughness: 0.4, metalness: 0.4 });
     roofMat = new THREE.MeshStandardMaterial({ color: c.loco, roughness: 0.45, metalness: 0.35 });
@@ -1302,34 +1302,38 @@ function createChaserModel() {
 // 황금 열차량 픽업 마커 (수직 광기둥 + 회전하는 황금 객차 + 바닥 링 + 글로우)
 function createGoldenMarker() {
   const group = new THREE.Group();
+  // 수직 광기둥: 건물에 가려도 멀리서 보이도록 depthTest 를 끄고(additive) 위로 갈수록 사그라든다.
   const beamMat = new THREE.ShaderMaterial({
     uniforms: { uTime: { value: 0 }, uColor: { value: new THREE.Color('#ffd54a') } },
-    transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending,
+    transparent: true, depthWrite: false, depthTest: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending,
     vertexShader: `varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
     fragmentShader: `
       uniform float uTime; uniform vec3 uColor; varying vec2 vUv;
       void main() {
-        float fade = pow(1.0 - vUv.y, 1.35);
-        float pulse = 0.62 + 0.28 * sin(uTime * 3.2 - vUv.y * 8.0);
-        float rim = 0.55 + 0.45 * pow(abs(sin(vUv.x * 3.14159)), 1.5);
-        float a = fade * pulse * rim * 0.8;
+        float fade = pow(1.0 - vUv.y, 0.85);
+        float pulse = 0.72 + 0.28 * sin(uTime * 3.2 - vUv.y * 8.0);
+        float rim = 0.6 + 0.4 * pow(abs(sin(vUv.x * 3.14159)), 1.5);
+        float a = fade * pulse * rim * 0.95;
         gl_FragColor = vec4(uColor * a, a);
       }`
   });
-  const outer = new THREE.Mesh(new THREE.CylinderGeometry(2.8, 4.4, 175, 20, 1, true), beamMat);
-  outer.position.y = 87.5; group.add(outer);
-  const core = new THREE.Mesh(new THREE.CylinderGeometry(0.9, 1.7, 175, 12, 1, true), beamMat);
-  core.position.y = 87.5; group.add(core);
+  const outer = new THREE.Mesh(new THREE.CylinderGeometry(3.4, 5.4, 185, 20, 1, true), beamMat);
+  outer.position.y = 92.5; outer.renderOrder = 20; group.add(outer);
+  const core = new THREE.Mesh(new THREE.CylinderGeometry(1.1, 2.1, 185, 12, 1, true), beamMat);
+  core.position.y = 92.5; core.renderOrder = 21; group.add(core);
   const ring = new THREE.Mesh(new THREE.TorusGeometry(6.2, 0.65, 8, 28), new THREE.MeshBasicMaterial({ color: 0xffd54a }));
   ring.geometry.rotateX(Math.PI / 2);
   ring.position.y = 1.2; group.add(ring);
   const floatCar = createCarModel(TRAINS.ktx, true);
-  floatCar.scale.setScalar(0.9);
-  floatCar.position.y = 17; group.add(floatCar);
+  floatCar.scale.setScalar(1.15);
+  floatCar.position.y = 19; group.add(floatCar);
   if (!GLOW_TEX) GLOW_TEX = makeGlowTexture();
   const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: GLOW_TEX, color: 0xffcf4d, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false }));
-  glow.scale.set(36, 36, 1); glow.position.y = 16; group.add(glow);
-  group.userData = { beamMat, floatCar, ring, glow };
+  glow.scale.set(40, 40, 1); glow.position.y = 19; group.add(glow);
+  // 먼 거리에서도 빛나는 상단 비콘 (광기둥 꼭대기)
+  const beacon = new THREE.Sprite(new THREE.SpriteMaterial({ map: GLOW_TEX, color: 0xffe27a, transparent: true, opacity: 1, blending: THREE.AdditiveBlending, depthWrite: false, depthTest: false }));
+  beacon.scale.set(22, 22, 1); beacon.position.y = 185; beacon.renderOrder = 22; group.add(beacon);
+  group.userData = { beamMat, floatCar, ring, glow, beacon };
   group.visible = false;
   return group;
 }
@@ -1363,11 +1367,13 @@ function animateMarker(time) {
   const u = markerGroup.userData;
   u.beamMat.uniforms.uTime.value = time;
   u.floatCar.rotation.y = time * 1.4;
-  u.floatCar.position.y = 17 + Math.sin(time * 2.2) * 1.5;
+  u.floatCar.position.y = 19 + Math.sin(time * 2.2) * 1.5;
   const pulse = 1 + Math.sin(time * 4.0) * 0.09;
   u.ring.scale.setScalar(pulse);
-  const gs = 34 + Math.sin(time * 3.0) * 6;
+  const gs = 38 + Math.sin(time * 3.0) * 6;
   u.glow.scale.set(gs, gs, 1);
+  const bs = 22 + Math.sin(time * 3.4) * 5;
+  u.beacon.scale.set(bs, bs, 1);
 }
 
 // ============================================================================
@@ -1558,10 +1564,14 @@ function spawnCarPickup(excludeId) {
   const preferred = candidates.filter((n) => n.isJunction || MAJOR_STATION_NAMES.has(n.label));
   const pool = preferred.length ? preferred : (candidates.length ? candidates : g.nodes.filter((n) => n.id !== excludeId));
   const picked = pool[Math.floor(Math.random() * pool.length)];
-  game.carPickupNodeId = picked.id;
-  game.carPickupNode = picked;
+  setCarPickup(picked);
+}
+// 황금 열차량 목표 역을 세 번들 위에 표시한다
+function setCarPickup(node) {
+  game.carPickupNodeId = node.id;
+  game.carPickupNode = node;
   if (markerGroup) {
-    markerGroup.position.set(picked.x, TRACK_Y, picked.z);
+    markerGroup.position.set(node.x, TRACK_Y, node.z);
     markerGroup.visible = true;
   }
 }
@@ -2302,6 +2312,11 @@ function boot() {
     toggleView,
     toggleJunction() { toggleNextJunction(1); },
     debugCollect() { if (game.state === State.PLAYING && game.carPickupNode) gainCar(game.carPickupNode); },
+    debugTarget(label) {
+      const n = game.graph && game.graph.nodes.find((x) => x.label === label);
+      if (n && game.state === State.PLAYING) setCarPickup(n);
+      return !!n;
+    },
     info() {
       return {
         state: game.state, train: game.selectedTrain, cars: game.collectedCars,

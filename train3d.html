@@ -1313,13 +1313,13 @@ function createGoldenMarker() {
         float fade = pow(1.0 - vUv.y, 0.85);
         float pulse = 0.72 + 0.28 * sin(uTime * 3.2 - vUv.y * 8.0);
         float rim = 0.6 + 0.4 * pow(abs(sin(vUv.x * 3.14159)), 1.5);
-        float a = fade * pulse * rim * 0.95;
+        float a = fade * pulse * rim * 0.6;
         gl_FragColor = vec4(uColor * a, a);
       }`
   });
-  const outer = new THREE.Mesh(new THREE.CylinderGeometry(3.4, 5.4, 185, 20, 1, true), beamMat);
+  const outer = new THREE.Mesh(new THREE.CylinderGeometry(2.6, 4.4, 185, 20, 1, true), beamMat);
   outer.position.y = 92.5; outer.renderOrder = 20; group.add(outer);
-  const core = new THREE.Mesh(new THREE.CylinderGeometry(1.1, 2.1, 185, 12, 1, true), beamMat);
+  const core = new THREE.Mesh(new THREE.CylinderGeometry(0.85, 1.7, 185, 12, 1, true), beamMat);
   core.position.y = 92.5; core.renderOrder = 21; group.add(core);
   const ring = new THREE.Mesh(new THREE.TorusGeometry(6.2, 0.65, 8, 28), new THREE.MeshBasicMaterial({ color: 0xffd54a }));
   ring.geometry.rotateX(Math.PI / 2);
@@ -1328,11 +1328,11 @@ function createGoldenMarker() {
   floatCar.scale.setScalar(1.15);
   floatCar.position.y = 19; group.add(floatCar);
   if (!GLOW_TEX) GLOW_TEX = makeGlowTexture();
-  const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: GLOW_TEX, color: 0xffcf4d, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false }));
-  glow.scale.set(40, 40, 1); glow.position.y = 19; group.add(glow);
+  const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: GLOW_TEX, color: 0xffcf4d, transparent: true, opacity: 0.55, blending: THREE.AdditiveBlending, depthWrite: false }));
+  glow.scale.set(24, 24, 1); glow.position.y = 19; group.add(glow);
   // 먼 거리에서도 빛나는 상단 비콘 (광기둥 꼭대기)
-  const beacon = new THREE.Sprite(new THREE.SpriteMaterial({ map: GLOW_TEX, color: 0xffe27a, transparent: true, opacity: 1, blending: THREE.AdditiveBlending, depthWrite: false, depthTest: false }));
-  beacon.scale.set(22, 22, 1); beacon.position.y = 185; beacon.renderOrder = 22; group.add(beacon);
+  const beacon = new THREE.Sprite(new THREE.SpriteMaterial({ map: GLOW_TEX, color: 0xffe27a, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false, depthTest: false }));
+  beacon.scale.set(14, 14, 1); beacon.position.y = 185; beacon.renderOrder = 22; group.add(beacon);
   group.userData = { beamMat, floatCar, ring, glow, beacon };
   group.visible = false;
   return group;
@@ -1370,9 +1370,9 @@ function animateMarker(time) {
   u.floatCar.position.y = 19 + Math.sin(time * 2.2) * 1.5;
   const pulse = 1 + Math.sin(time * 4.0) * 0.09;
   u.ring.scale.setScalar(pulse);
-  const gs = 38 + Math.sin(time * 3.0) * 6;
+  const gs = 24 + Math.sin(time * 3.0) * 4;
   u.glow.scale.set(gs, gs, 1);
-  const bs = 22 + Math.sin(time * 3.4) * 5;
+  const bs = 14 + Math.sin(time * 3.4) * 3;
   u.beacon.scale.set(bs, bs, 1);
 }
 

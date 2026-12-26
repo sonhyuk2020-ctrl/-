@@ -743,7 +743,7 @@ function buildRiver() {
         float streak = sin(y * 30.0 + sin(flow * 1.3) * 2.4 - t * 1.1);
         float spark = pow(max(0.0, streak), 14.0);
         float glint = pow(max(0.0, sin(x * 9.0 - t * 1.8 + y * 5.0)), 26.0);
-        col += uGlint * (spark * 0.34 + glint * 0.22);
+        col += uGlint * (spark * 0.24 + glint * 0.15);
         col += vec3(1.0, 0.72, 0.45) * smoothstep(0.45, 1.0, center) * (0.09 + 0.05 * w1);
         gl_FragColor = vec4(col, 1.0);
         #include <tonemapping_fragment>
@@ -986,7 +986,8 @@ function buildBuildings() {
     }
     if (!ok) continue;
     // 선로 옆은 건물을 비워 3D 주행 시야(선로 회랑)를 확보한다
-    if (distTrack(x, y) < 18) continue;
+    const dTrack = distTrack(x, y);
+    if (dTrack < 18) continue;
 
     let cluster = 0;
     for (const k of clusters) {
@@ -996,6 +997,9 @@ function buildBuildings() {
     }
     const airport = Math.hypot(x - 360, y - 1156) < 140;
     let h = 5.5 + rnd() * rnd() * 14 + cluster * (16 + rnd() * rnd() * 88);
+    // 선로에 가까울수록 낮게 → 기차 3인칭 시야가 건물에 가리지 않는다
+    const corridor = clamp((dTrack - 18) / 42, 0, 1);
+    h = Math.min(h, 10 + corridor * corridor * 120);
     if (airport) h = Math.min(h, 11);
     h = clamp(h, 5, 112);
     const w = 8 + rnd() * 9, d = 8 + rnd() * 9;
@@ -1387,7 +1391,7 @@ function createGameState() {
     trail: [], odo: 0, maxOdo: 0,
     distField: null, distFieldTarget: -1, distFieldTimer: 0,
     minChaserDist: Infinity,
-    cam: { mode: 'follow', yaw: 0, yawOffset: 0, pitch: 0.38, dist: 54, topHeight: 230, look: new THREE.Vector3(0, 0, 0), initialized: false }
+    cam: { mode: 'follow', yaw: 0, yawOffset: 0, pitch: 0.38, dist: 40, topHeight: 200, look: new THREE.Vector3(0, 0, 0), initialized: false }
   };
 }
 
@@ -1446,7 +1450,7 @@ function resetWorld() {
   game.cam.yaw = game.player.heading + Math.PI;
   game.cam.yawOffset = 0;
   game.cam.pitch = 0.38;
-  game.cam.dist = 54;
+  game.cam.dist = 40;
   game.cam.initialized = false;
   ui.btnView.textContent = game.cam.mode === 'follow' ? '탑뷰 V' : '추적 V';
 }
@@ -1498,6 +1502,11 @@ function sampleTrail(d, out) {
 function carOffset(i) {
   if (i === 0) return 0;
   return LOCO_REAR + CAR_GAP + CAR_HALF + (i - 1) * (2 * CAR_HALF + CAR_GAP);
+}
+// 현재 편성의 맨 뒤 차량 뒷범퍼까지 거리 (기관차 중심 기준)
+function consistRear() {
+  if (!vehicleMeshes.length) return 0;
+  return carOffset(vehicleMeshes.length - 1) + CAR_HALF;
 }
 
 function rebuildConsist() {
@@ -1895,10 +1904,12 @@ function updateCamera(dt, time) {
       const desiredYaw = p.heading + Math.PI + cam.yawOffset;
       if (!cam.initialized) cam.yaw = desiredYaw;
       cam.yaw = lerpAngle(cam.yaw, desiredYaw, 1 - Math.exp(-5.5 * dt));
-      const horiz = cam.dist * Math.cos(cam.pitch);
-      const vert = cam.dist * Math.sin(cam.pitch);
+      // 편성이 길어질수록(황금 객차가 붙을수록) 카메라를 뒤로 더 물러나게 해서 전체 편성이 보이게 한다
+      const totalDist = cam.dist + consistRear() * 1.12 + 4;
+      const horiz = totalDist * Math.cos(cam.pitch);
+      const vert = totalDist * Math.sin(cam.pitch);
       _v2.set(p.x + Math.sin(cam.yaw) * horiz, TRACK_Y + vert + 3.5, p.z + Math.cos(cam.yaw) * horiz);
-      const ahead = 12 + cam.dist * 0.2;
+      const ahead = 12 + totalDist * 0.18;
       _v3.set(p.x + Math.sin(p.heading) * ahead, TRACK_Y + 6, p.z + Math.cos(p.heading) * ahead);
       if (!cam.initialized) {
         camera.position.copy(_v2);
@@ -2030,9 +2041,9 @@ function placeLabel(el, x, y, z, clampToScreen) {
   if (behind) { sx = W - sx; sy = H - sy; }
   let clamped = behind;
   if (clampToScreen) {
-    const mx = 96, my = 96;
+    const mx = 120, my = 112;
     if (sx < mx) { sx = mx; clamped = true; } else if (sx > W - mx) { sx = W - mx; clamped = true; }
-    if (sy < my) { sy = my; clamped = true; } else if (sy > H - my) { sy = H - my; clamped = true; }
+    if (sy < my) { sy = my; clamped = true; } else if (sy > H - 150) { sy = H - 150; clamped = true; }
   }
   const onScreen = !behind && sx >= 0 && sx <= W && sy >= 0 && sy <= H;
   if (!clampToScreen && !onScreen) { el.style.display = 'none'; return; }
@@ -2204,7 +2215,7 @@ function bindInput() {
       } else if (pointers.size === 2) {
         const pts = Array.from(pointers.values());
         const d = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
-        if (lastPinch > 0 && d > 0) cam.dist = clamp(cam.dist * (lastPinch / d), 26, 190);
+        if (lastPinch > 0 && d > 0) cam.dist = clamp(cam.dist * (lastPinch / d), 22, 150);
         lastPinch = d;
       }
     } else if (pointers.size === 2) {
@@ -2221,7 +2232,7 @@ function bindInput() {
     e.preventDefault();
     if (game.state !== State.PLAYING) return;
     const k = Math.exp(e.deltaY * 0.0012);
-    if (game.cam.mode === 'follow') game.cam.dist = clamp(game.cam.dist * k, 26, 190);
+    if (game.cam.mode === 'follow') game.cam.dist = clamp(game.cam.dist * k, 22, 150);
     else game.cam.topHeight = clamp(game.cam.topHeight * k, 120, 720);
   }, { passive: false });
 

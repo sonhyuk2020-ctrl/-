@@ -1216,7 +1216,8 @@ class TrainGame {
 
   choosePlayerNextNode(currId, prevId) {
     if (this.playerTargetId !== null && currId !== this.playerTargetId) {
-      return findNextNodeDijkstra(this.graph, currId, this.playerTargetId, prevId);
+      // For explicit click-to-move targets, allow true shortest path (including turning back!)
+      return findNextNodeDijkstra(this.graph, currId, this.playerTargetId, null);
     }
     const node = this.graph.nodeById.get(currId);
     const options = node.neighbors.filter((e) => e.to !== prevId);
@@ -1430,8 +1431,8 @@ class TrainGame {
           } else if (this.player.t > 0.02 && this.player.t < 0.98) {
             const pTo = this.graph.nodeById.get(this.player.to);
             const pFrom = this.graph.nodeById.get(this.player.from);
-            const pathFwd = findFullPathDijkstra(this.graph, this.player.to, this.playerTargetId, this.player.from);
-            const pathBack = findFullPathDijkstra(this.graph, this.player.from, this.playerTargetId, this.player.to);
+            const pathFwd = findFullPathDijkstra(this.graph, this.player.to, this.playerTargetId, null);
+            const pathBack = findFullPathDijkstra(this.graph, this.player.from, this.playerTargetId, null);
             const pathLen = (arr) => {
               if (!arr || arr.length === 0) return Infinity;
               let s = 0;
@@ -1440,7 +1441,7 @@ class TrainGame {
             };
             const dFwd = pathLen(pathFwd) + Math.hypot(pTo.x - this.player.x, pTo.y - this.player.y);
             const dBack = pathLen(pathBack) + Math.hypot(pFrom.x - this.player.x, pFrom.y - this.player.y);
-            if (dBack + 40 < dFwd) {
+            if (dBack < dFwd) {
               const oldFrom = this.player.from;
               this.player.from = this.player.to;
               this.player.to = oldFrom;
@@ -1968,7 +1969,7 @@ class TrainGame {
       const rKey = `${this.player.from}-${this.player.to}-${this.playerTargetId}`;
       if (this.cachedRouteKey !== rKey) {
         this.cachedRouteKey = rKey;
-        this.cachedRoutePath = findFullPathDijkstra(this.graph, this.player.to, this.playerTargetId, this.player.from);
+        this.cachedRoutePath = findFullPathDijkstra(this.graph, this.player.to, this.playerTargetId, null);
       }
 
       ctx.save();

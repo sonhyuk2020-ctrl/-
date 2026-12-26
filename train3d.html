@@ -116,7 +116,7 @@
   .gauge-label { display: flex; justify-content: space-between; font-size: 12px; font-weight: 800; text-shadow: 0 1px 3px #000; margin-bottom: 3px; }
   .gauge-label .sub { opacity: .8; font-weight: 600; }
   .bar { height: 13px; border-radius: 999px; background: rgba(10, 16, 30, .82); border: 1px solid rgba(148, 163, 184, .42); overflow: hidden; }
-  .bar > div { height: 100%; width: 100%; border-radius: 999px; transition: width .1s linear; }
+  .bar > div, .bar > i { display: block; height: 100%; width: 100%; border-radius: 999px; transition: width .1s linear; }
   #fuelFill { background: linear-gradient(90deg, #22c55e, #a3e635); }
   #fuelFill.low { background: linear-gradient(90deg, #ef4444, #f97316); }
   #boostFill { background: linear-gradient(90deg, #38bdf8, #818cf8); }
@@ -150,7 +150,7 @@
   /* ---------- 시작/결과 오버레이 ---------- */
   .overlay {
     position: fixed; inset: 0; z-index: 20; display: flex; align-items: center; justify-content: center; padding: 14px;
-    background: radial-gradient(ellipse at 50% 45%, rgba(8, 14, 28, .18) 0%, rgba(8, 14, 28, .74) 100%);
+    background: radial-gradient(ellipse at 50% 45%, rgba(8, 14, 28, .06) 0%, rgba(8, 14, 28, .62) 100%);
     transition: opacity .35s; overflow-y: auto; touch-action: pan-y;
   }
   .overlay.hidden { opacity: 0; pointer-events: none; }
@@ -575,11 +575,11 @@ function initRenderer() {
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.06;
+  renderer.toneMappingExposure = 1.0;
   renderer.outputColorSpace = THREE.SRGBColorSpace;
 
   scene = new THREE.Scene();
-  scene.fog = new THREE.Fog(0xf0d2ae, 300, 1700);
+  scene.fog = new THREE.Fog(0xf0d2ae, 320, 1650);
   camera = new THREE.PerspectiveCamera(56, W / H, 0.5, 8000);
   camera.position.set(-200, 170, 420);
   camera.lookAt(0, 0, 0);
@@ -623,10 +623,10 @@ function initSkyAndLights() {
   skyDome = new THREE.Mesh(new THREE.SphereGeometry(3800, 32, 18), skyMat);
   scene.add(skyDome);
 
-  hemi = new THREE.HemisphereLight(0xd9ecff, 0x99846a, 1.1);
+  hemi = new THREE.HemisphereLight(0xd9ecff, 0x99846a, 0.78);
   scene.add(hemi);
 
-  sun = new THREE.DirectionalLight(0xfff0d2, 2.5);
+  sun = new THREE.DirectionalLight(0xfff0d2, 2.2);
   sun.position.copy(SUN_OFFSET);
   sun.castShadow = true;
   const ms = IS_MOBILE ? 1024 : 2048;
@@ -732,16 +732,19 @@ function buildRiver() {
       uniform float uTime; uniform vec3 uDeep, uShallow, uGlint; varying vec2 vUv;
       void main() {
         float x = vUv.x, y = vUv.y, t = uTime;
-        float w1 = sin(x * 7.0 - t * 1.1 + sin(y * 6.0 + x * 1.3) * 1.6);
-        float w2 = sin(x * 19.0 + t * 1.7 + y * 11.0);
-        float w3 = sin(x * 41.0 - t * 2.6 - y * 23.0);
-        float ripple = w1 * 0.5 + w2 * 0.3 + w3 * 0.2;
+        // 흐름을 따라 천천히 움직이는 물결 (x = 하천 방향, y = 폭 방향)
+        float flow = x * 2.2 - t * 0.9;
+        float w1 = sin(flow + sin(y * 7.0 + x * 1.1) * 1.7);
+        float w2 = sin(x * 6.0 + t * 0.7 + y * 14.0);
+        float ripple = w1 * 0.55 + w2 * 0.45;
         float center = 1.0 - abs(y - 0.5) * 2.0;           // 1 = 강 중앙, 0 = 둑
-        vec3 col = mix(uShallow, uDeep, clamp(center * 0.8 + ripple * 0.12, 0.0, 1.0));
-        float spark = pow(max(0.0, w3 * 0.5 + 0.5), 22.0);
-        float spark2 = pow(max(0.0, sin(x * 67.0 - t * 3.4 + y * 37.0) * 0.5 + 0.5), 30.0);
-        col += uGlint * (spark * 0.85 + spark2 * 0.65);
-        col += vec3(1.0, 0.72, 0.45) * smoothstep(0.5, 1.0, center) * (0.10 + 0.07 * w1);
+        vec3 col = mix(uShallow, uDeep, clamp(center * 0.82 + ripple * 0.08, 0.0, 1.0));
+        // 하천 방향으로 길게 번쩍이는 물빛 (흐름을 가로지르는 줄무늬)
+        float streak = sin(y * 30.0 + sin(flow * 1.3) * 2.4 - t * 1.1);
+        float spark = pow(max(0.0, streak), 14.0);
+        float glint = pow(max(0.0, sin(x * 9.0 - t * 1.8 + y * 5.0)), 26.0);
+        col += uGlint * (spark * 0.34 + glint * 0.22);
+        col += vec3(1.0, 0.72, 0.45) * smoothstep(0.45, 1.0, center) * (0.09 + 0.05 * w1);
         gl_FragColor = vec4(col, 1.0);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
@@ -979,10 +982,11 @@ function buildBuildings() {
     let ok = true;
     for (const z of noBuild) {
       const dx = x - z[0], dy = y - z[1];
-      if (dx * dx + dy * dy < (z[2] + 10) * (z[2] + 10)) { ok = false; break; }
+      if (dx * dx + dy * dy < (z[2] + 16) * (z[2] + 16)) { ok = false; break; }
     }
     if (!ok) continue;
-    if (distTrack(x, y) < 11) continue;
+    // 선로 옆은 건물을 비워 3D 주행 시야(선로 회랑)를 확보한다
+    if (distTrack(x, y) < 18) continue;
 
     let cluster = 0;
     for (const k of clusters) {
@@ -991,10 +995,10 @@ function buildBuildings() {
       if (v > cluster) cluster = v;
     }
     const airport = Math.hypot(x - 360, y - 1156) < 140;
-    let h = 7 + rnd() * rnd() * 22 + cluster * (24 + rnd() * rnd() * 125);
-    if (airport) h = Math.min(h, 14);
-    h = clamp(h, 6, 155);
-    const w = 9 + rnd() * 10, d = 9 + rnd() * 10;
+    let h = 5.5 + rnd() * rnd() * 14 + cluster * (16 + rnd() * rnd() * 88);
+    if (airport) h = Math.min(h, 11);
+    h = clamp(h, 5, 112);
+    const w = 8 + rnd() * 9, d = 8 + rnd() * 9;
     const pal = h > 52 ? glassPalette : warmPalette;
     placed.push({ x, y, w, d, h, rot: rnd() < 0.65 ? 0 : rnd() * Math.PI, color: pal[Math.floor(rnd() * pal.length)] });
   }
@@ -1383,7 +1387,7 @@ function createGameState() {
     trail: [], odo: 0, maxOdo: 0,
     distField: null, distFieldTarget: -1, distFieldTimer: 0,
     minChaserDist: Infinity,
-    cam: { mode: 'follow', yaw: 0, yawOffset: 0, pitch: 0.36, dist: 62, topHeight: 230, look: new THREE.Vector3(0, 0, 0), initialized: false }
+    cam: { mode: 'follow', yaw: 0, yawOffset: 0, pitch: 0.38, dist: 54, topHeight: 230, look: new THREE.Vector3(0, 0, 0), initialized: false }
   };
 }
 
@@ -1441,8 +1445,8 @@ function resetWorld() {
   game.cam.mode = game.cam.mode || 'follow';
   game.cam.yaw = game.player.heading + Math.PI;
   game.cam.yawOffset = 0;
-  game.cam.pitch = 0.36;
-  game.cam.dist = 62;
+  game.cam.pitch = 0.38;
+  game.cam.dist = 54;
   game.cam.initialized = false;
   ui.btnView.textContent = game.cam.mode === 'follow' ? '탑뷰 V' : '추적 V';
 }
@@ -1894,7 +1898,7 @@ function updateCamera(dt, time) {
       const horiz = cam.dist * Math.cos(cam.pitch);
       const vert = cam.dist * Math.sin(cam.pitch);
       _v2.set(p.x + Math.sin(cam.yaw) * horiz, TRACK_Y + vert + 3.5, p.z + Math.cos(cam.yaw) * horiz);
-      const ahead = 14 + cam.dist * 0.22;
+      const ahead = 12 + cam.dist * 0.2;
       _v3.set(p.x + Math.sin(p.heading) * ahead, TRACK_Y + 6, p.z + Math.cos(p.heading) * ahead);
       if (!cam.initialized) {
         camera.position.copy(_v2);
@@ -2032,7 +2036,7 @@ function placeLabel(el, x, y, z, clampToScreen) {
   }
   const onScreen = !behind && sx >= 0 && sx <= W && sy >= 0 && sy <= H;
   if (!clampToScreen && !onScreen) { el.style.display = 'none'; return; }
-  el.style.display = '';
+  el.style.display = 'block';
   el.style.left = sx.toFixed(1) + 'px';
   el.style.top = sy.toFixed(1) + 'px';
 }
@@ -2293,7 +2297,8 @@ function boot() {
         fuel: game.fuel, boost: game.boostEnergy, elapsed: game.elapsedSec,
         player: { x: game.player.x, z: game.player.z, speedKmh: Math.abs(game.player.velocity) / SPEED_SCALE },
         target: game.carPickupNode ? game.carPickupNode.label : null,
-        chasers: game.chasers.length, vehicles: vehicleMeshes.length, view: game.cam.mode
+        chasers: game.chasers.length, vehicles: vehicleMeshes.length, view: game.cam.mode,
+        render: { calls: renderer.info.render.calls, triangles: renderer.info.render.triangles }
       };
     }
   };

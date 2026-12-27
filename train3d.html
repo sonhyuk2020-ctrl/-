@@ -34,7 +34,7 @@
     1. CONFIG/상수   2. 유틸   3. 그래프·길찾기
     4. Three.js 기본(렌더러·하늘·조명)   5. 정적 월드(지형·한강·선로·역·건물·랜드마크)
     6. 열차/황금 마커/파티클 모델   7. 게임 상태·규칙(2D 로직 이식)
-    8. 카메라   9. HUD·라벨·오버레이   10. 입력   11. 부팅·메인 루프
+    8. 카메라   9. HUD·라벨·오버레이·미니맵(9.5)   10. 입력   11. 부팅·메인 루프
   디버그 훅: window.__train3d (검증용. setInput('throttle', true) 등)
   오류 수집: window.__train3dErrors (window error / console.error 기록. 검증에 사용)
   ============================================================================
@@ -166,6 +166,33 @@
   #branchHud .bh-opt.on { color: #7dd3fc; text-decoration: underline; text-underline-offset: 3px; }
   #branchHud .bh-sep { color: #475569; }
 
+  /* ---------- 우측 상단 미니맵 (실시간 2D Canvas) ---------- */
+  #minimap {
+    position: absolute; top: 56px; right: 10px; width: 220px;
+    background: rgba(8, 15, 30, .84); border: 1px solid rgba(125, 211, 252, .45); border-radius: 14px;
+    padding: 5px 5px 5px; box-shadow: 0 8px 26px rgba(0, 0, 0, .45); backdrop-filter: blur(6px);
+    pointer-events: auto; transition: opacity .35s;
+  }
+  .mm-head { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-bottom: 3px; padding: 0 2px; }
+  .mm-station {
+    font-size: 11.5px; font-weight: 800; color: #e0f2fe; white-space: nowrap; overflow: hidden;
+    text-overflow: ellipsis; min-width: 0; text-shadow: 0 1px 2px #000;
+  }
+  .mm-tabs { display: flex; gap: 3px; flex: none; }
+  .mm-tab {
+    pointer-events: auto; font-family: inherit; font-size: 10.5px; font-weight: 800; line-height: 1;
+    padding: 4px 8px; border-radius: 7px; cursor: pointer; color: #94a3b8;
+    background: rgba(15, 23, 42, .6); border: 1px solid rgba(148, 163, 184, .38);
+  }
+  .mm-tab.on {
+    color: #fff; background: linear-gradient(180deg, #0ea5e9, #0369a1); border-color: #7dd3fc;
+    box-shadow: 0 0 10px rgba(56, 189, 248, .55);
+  }
+  #mmCanvas {
+    display: block; width: 100%; height: auto; aspect-ratio: 2580 / 2110; border-radius: 9px;
+    background: rgba(5, 11, 24, .72);
+  }
+
   #hint {
     position: absolute; bottom: 14px; left: 50%; transform: translateX(-50%);
     font-size: 12px; font-weight: 600; color: #e2e8f0; background: rgba(10, 16, 30, .62);
@@ -262,12 +289,17 @@
     .slot svg { width: 29px; height: 17px; }
     .tbtn { width: 60px; height: 60px; }
     .hud-bottom { bottom: 10px; width: 54vw; }
+    #minimap { width: 156px; padding: 4px; border-radius: 11px; right: 8px; }
+    .mm-head { margin-bottom: 2px; }
+    .mm-station { font-size: 10px; }
+    .mm-tab { font-size: 9.5px; padding: 3px 6px; }
   }
   @media (max-width: 640px) {
     .picker { grid-template-columns: 1fr; }
     .result { grid-template-columns: repeat(2, 1fr); }
     .panel h1 { letter-spacing: -1px; }
     #touchControls { bottom: 96px; }
+    #minimap { width: 142px; }
     .chip.chaser { font-size: 11px; padding: 5px 8px; }
     .hud-btn { font-size: 12px; padding: 7px 9px; }
   }
@@ -317,6 +349,18 @@
       <div id="hudChaser" class="chip chaser safe">추격 열차 여유</div>
       <button id="btnView" class="hud-btn" type="button">탑뷰 V</button>
     </div>
+  </div>
+
+  <!-- 우측 상단 미니맵: 서울 경계·한강·350역 노선 + 내 열차·추격 열차·황금 열차량·Q 분기 -->
+  <div id="minimap" aria-label="서울 지하철 미니맵">
+    <div class="mm-head">
+      <span id="mmStation" class="mm-station">🚉 —</span>
+      <div class="mm-tabs" role="group" aria-label="미니맵 범위">
+        <button id="mmTabAll" class="mm-tab on" type="button" data-mm-mode="all" aria-pressed="true">전체</button>
+        <button id="mmTabNear" class="mm-tab" type="button" data-mm-mode="near" aria-pressed="false">주변</button>
+      </div>
+    </div>
+    <canvas id="mmCanvas"></canvas>
   </div>
 
   <div class="hud-bottom">
@@ -2443,6 +2487,274 @@ function startGame() {
   updateBadge();
   syncHud();
   showToast(`🚄 ${TRAINS[game.selectedTrain].name} 출발! 황금 열차량 5량을 모아라`);
+  layoutMinimap();
+}
+
+// ============================================================================
+// 9.5 MINIMAP — 우측 상단 실시간 2D 미니맵 (Canvas)
+//   · 정적 배경(서울 경계·한강·427개 노선·350역)은 오프스크린 캔버스에 1회만 캐싱
+//   · 매 프레임: 캐시 배경 1회 drawImage + 내 열차 화살표 · 추격 열차 · 황금 열차량 ·
+//     다가오는 분기(선택 시안 / 후보 주황)만 다시 그린다.
+//   · 좌표: 미니맵은 2D 지도 좌표(mx, my) = 3D 월드(x + WORLD.ox, z + WORLD.oy) 그대로.
+// ============================================================================
+const MM = {
+  rect: { x0: 110, y0: 85, x1: 2690, y1: 2195 },   // 지도 좌표 기준 서울 전체 범위 (2580×2110)
+  aspect: 2580 / 2110,                            // 캔버스 비율(CSS aspect-ratio 와 동일)
+  bgScale: 0.5,                                   // 배경 캐시 해상도 (1290×1055)
+  nearHalfW: 430,                                 // '주변' 모드 가로 반폭(지도 단위 → 860×704)
+  bg: null, canvas: null, ctx: null,
+  cssW: 0, cssH: 0, dpr: 1,
+  mode: 'all', zoom: 0,                           // zoom: 0=전체, 1=주변 (부드럽게 보간)
+  view: { vx0: 0, vy0: 0, vw: 0, vh: 0 }
+};
+const MM_KTX_FILL = '#1c6fd6', MM_SRT_FILL = '#a3286b';
+const MM_SEL = '#38bdf8', MM_OTH = '#ff9d2e', MM_GOLD = '#fde047', MM_CHASER = '#ef4444';
+function mmMapX(worldX) { return worldX + WORLD.ox; }   // 3D 월드 → 2D 지도 좌표
+function mmMapY(worldZ) { return worldZ + WORLD.oy; }
+
+// 정적 배경을 한 번만 그려 오프스크린 캔버스에 캐싱한다.
+function buildMinimapBackground() {
+  const r = MM.rect, s = MM.bgScale;
+  const c = document.createElement('canvas');
+  c.width = Math.round((r.x1 - r.x0) * s);
+  c.height = Math.round((r.y1 - r.y0) * s);
+  const g = c.getContext('2d');
+  g.setTransform(s, 0, 0, s, -r.x0 * s, -r.y0 * s);   // 이후 지도 좌표 그대로 그린다
+  g.lineJoin = 'round'; g.lineCap = 'round';
+
+  // 1) 서울특별시 경계 영역
+  const poly = KOREA_PROVINCES[0].polys[0];
+  g.beginPath();
+  for (let i = 0; i < poly.length; i++) { const x = poly[i][0], y = poly[i][1]; if (i === 0) g.moveTo(x, y); else g.lineTo(x, y); }
+  g.closePath();
+  g.fillStyle = 'rgba(58, 74, 98, 0.72)';
+  g.fill();
+
+  // 2) 한강 (강폭 44)
+  g.beginPath();
+  for (let i = 0; i < HAN_RIVER.length; i++) { const x = HAN_RIVER[i][0], y = HAN_RIVER[i][1]; if (i === 0) g.moveTo(x, y); else g.lineTo(x, y); }
+  g.strokeStyle = 'rgba(37, 99, 235, 0.55)'; g.lineWidth = 46; g.stroke();
+  g.strokeStyle = 'rgba(125, 211, 252, 0.42)'; g.lineWidth = 16; g.stroke();
+
+  // 3) 지하철 427구간 — 어두운 밑선(가독성) 뒤에 노선별 실제 색상
+  const byColor = new Map();
+  for (const [aName, bName, color] of RAIL_EDGES) {
+    const A = STATIONS[aName], B = STATIONS[bName];
+    if (!A || !B) continue;
+    if (!byColor.has(color)) byColor.set(color, []);
+    byColor.get(color).push([A, B]);
+  }
+  g.beginPath();
+  for (const segs of byColor.values()) for (const [A, B] of segs) { g.moveTo(A[0], A[1]); g.lineTo(B[0], B[1]); }
+  g.strokeStyle = 'rgba(4, 9, 20, 0.9)'; g.lineWidth = 17; g.stroke();
+  for (const [color, segs] of byColor) {
+    g.beginPath();
+    for (const [A, B] of segs) { g.moveTo(A[0], A[1]); g.lineTo(B[0], B[1]); }
+    g.strokeStyle = color; g.lineWidth = 9.5; g.stroke();
+  }
+
+  // 4) 역 점
+  g.fillStyle = 'rgba(241, 245, 249, 0.62)';
+  for (const name in STATIONS) {
+    const p = STATIONS[name];
+    g.beginPath(); g.arc(p[0], p[1], 4.2, 0, Math.PI * 2); g.fill();
+  }
+
+  // 5) 서울시 경계선
+  g.beginPath();
+  for (let i = 0; i < poly.length; i++) { const x = poly[i][0], y = poly[i][1]; if (i === 0) g.moveTo(x, y); else g.lineTo(x, y); }
+  g.closePath();
+  g.strokeStyle = 'rgba(226, 232, 240, 0.55)'; g.lineWidth = 5; g.stroke();
+
+  MM.bg = c;
+}
+
+function layoutMinimap() {
+  if (!ui.minimap || !MM.canvas) return;
+  // 상단 HUD(.hud-top) 바로 아래에 붙인다 — 모바일에서 줄바꿈돼도 겹치지 않음
+  const topEl = document.querySelector('.hud-top');
+  if (topEl) {
+    let top = Math.ceil(topEl.getBoundingClientRect().bottom + 8);
+    // 모바일(≤860px)은 토스트가 top:132px 에 뜨므로 겹치지 않게 그 아래로 내린다
+    if (window.innerWidth <= 860) top = Math.max(top, 178);
+    ui.minimap.style.top = Math.max(48, top) + 'px';
+  }
+  const rect = MM.canvas.getBoundingClientRect();
+  if (rect.width < 2 || rect.height < 2) return;
+  MM.cssW = rect.width; MM.cssH = rect.height;
+  MM.dpr = Math.min(window.devicePixelRatio || 1, 2);
+  const cw = Math.round(rect.width * MM.dpr), ch = Math.round(rect.height * MM.dpr);
+  if (MM.canvas.width !== cw || MM.canvas.height !== ch) { MM.canvas.width = cw; MM.canvas.height = ch; }
+}
+
+function setMinimapMode(mode) {
+  MM.mode = mode === 'near' ? 'near' : 'all';
+  if (ui.mmTabs) ui.mmTabs.forEach((el) => {
+    const on = el.dataset.mmMode === MM.mode;
+    el.classList.toggle('on', on);
+    el.setAttribute('aria-pressed', on ? 'true' : 'false');
+  });
+}
+
+function initMinimap() {
+  MM.canvas = document.getElementById('mmCanvas');
+  if (!MM.canvas) return;
+  MM.ctx = MM.canvas.getContext('2d');
+  ui.minimap = document.getElementById('minimap');
+  ui.mmStation = document.getElementById('mmStation');
+  ui.mmTabs = Array.from(document.querySelectorAll('.mm-tab'));
+  ui.mmTabs.forEach((el) => el.addEventListener('click', () => setMinimapMode(el.dataset.mmMode)));
+  buildMinimapBackground();
+  setMinimapMode(MM.mode);
+  layoutMinimap();
+}
+
+// 별(황금 마커) 경로
+function mmStarPath(ctx, cx, cy, ro, ri, rot) {
+  ctx.beginPath();
+  for (let i = 0; i < 10; i++) {
+    const rr = i % 2 === 0 ? ro : ri;
+    const a = rot + (i * Math.PI) / 5 - Math.PI / 2;
+    const x = cx + Math.cos(a) * rr, y = cy + Math.sin(a) * rr;
+    if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+  }
+  ctx.closePath();
+}
+
+function updateMinimap(dt, time) {
+  if (!MM.ctx || !game || game.state === State.MENU) return;
+  if (MM.cssW < 2) layoutMinimap();
+  const ctx = MM.ctx, cw = MM.canvas.width, ch = MM.canvas.height, dpr = MM.dpr;
+  if (cw < 2 || ch < 2) return;
+
+  // 1) 시점(전체 ↔ 주변) 보간 + 현재 보이는 지도 영역 계산
+  const target = MM.mode === 'near' ? 1 : 0;
+  MM.zoom += (target - MM.zoom) * Math.min(1, dt * 10);
+  if (Math.abs(target - MM.zoom) < 0.002) MM.zoom = target;
+  const z = MM.zoom, r = MM.rect;
+  const aspect = MM.aspect;
+  const rectW = r.x1 - r.x0, rectH = r.y1 - r.y0;
+  const fullW = Math.max(rectW, rectH * aspect), fullH = fullW / aspect;
+  const nearW = MM.nearHalfW * 2, nearH = nearW / aspect;
+  const vw = fullW + (nearW - fullW) * z, vh = fullH + (nearH - fullH) * z;
+  const p = game.player;
+  const pmx = mmMapX(p.x), pmy = mmMapY(p.z);
+  const cxFull = (r.x0 + r.x1) / 2, cyFull = (r.y0 + r.y1) / 2;
+  const cxNear = clamp(pmx, r.x0 + nearW / 2, r.x1 - nearW / 2);
+  const cyNear = clamp(pmy, r.y0 + nearH / 2, r.y1 - nearH / 2);
+  let vx0 = clamp((cxFull + (cxNear - cxFull) * z) - vw / 2, r.x0, r.x1 - vw);
+  let vy0 = clamp((cyFull + (cyNear - cyFull) * z) - vh / 2, r.y0, r.y1 - vh);
+  MM.view.vx0 = vx0; MM.view.vy0 = vy0; MM.view.vw = vw; MM.view.vh = vh;
+  const k = cw / vw;                                   // 기기 픽셀 / 지도 단위
+  const tx = (mx) => (mx - vx0) * k, ty = (my) => (my - vy0) * k;
+  const inView = (x, y, m) => x >= m && x <= cw - m && y >= m && y <= ch - m;
+  const clampPt = (x, y, m) => [clamp(x, m, cw - m), clamp(y, m, ch - m)];
+
+  // 2) 캐시된 정적 배경 (한 번의 drawImage)
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.clearRect(0, 0, cw, ch);
+  ctx.imageSmoothingEnabled = true;
+  const s = MM.bgScale;
+  ctx.drawImage(MM.bg, (vx0 - r.x0) * s, (vy0 - r.y0) * s, vw * s, vh * s, 0, 0, cw, ch);
+
+  const g = game.graph;
+  const playing = game.state === State.PLAYING;
+
+  // 3) 다가오는 분기: 진행 경로(시안 점선) + 후보 선로 화살표(선택 시안 / 후보 주황) + 분기역 링
+  const up = playing ? game.upcoming : null;
+  if (up && g) {
+    const node = g.nodes[up.nodeId];
+    ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+    // 지금 타고 가는 길 → 분기역
+    ctx.beginPath();
+    ctx.moveTo(tx(pmx), ty(pmy));
+    for (const id of up.path) { const n = g.nodes[id]; ctx.lineTo(tx(n.mx), ty(n.my)); }
+    ctx.setLineDash([4 * dpr, 3 * dpr]);
+    ctx.strokeStyle = 'rgba(56, 189, 248, 0.8)'; ctx.lineWidth = 1.6 * dpr; ctx.stroke();
+    ctx.setLineDash([]);
+    // 후보 선로들
+    const bx = tx(node.mx), by = ty(node.my);
+    for (let i = 0; i < up.options.length; i++) {
+      const o = up.options[i], isSel = i === up.index;
+      const lenPx = Math.max(Math.min(o.len, 90) * k, (isSel ? 15 : 11) * dpr);
+      const x2 = bx + o.ux * lenPx, y2 = by + o.uz * lenPx;
+      const col = isSel ? MM_SEL : MM_OTH;
+      ctx.strokeStyle = col; ctx.fillStyle = col; ctx.lineWidth = (isSel ? 2.6 : 1.7) * dpr;
+      ctx.beginPath(); ctx.moveTo(bx, by); ctx.lineTo(x2, y2); ctx.stroke();
+      const ang = Math.atan2(o.uz, o.ux), hs = (isSel ? 5.2 : 4.2) * dpr;
+      ctx.beginPath();
+      ctx.moveTo(x2 + Math.cos(ang) * hs, y2 + Math.sin(ang) * hs);
+      ctx.lineTo(x2 + Math.cos(ang + 2.45) * hs, y2 + Math.sin(ang + 2.45) * hs);
+      ctx.lineTo(x2 + Math.cos(ang - 2.45) * hs, y2 + Math.sin(ang - 2.45) * hs);
+      ctx.closePath(); ctx.fill();
+    }
+    // 분기역 링 (+ Q 펄스)
+    const beat = 0.5 + 0.5 * Math.sin(time * 5.2);
+    const pr = game.branchPulse;
+    if (pr > 0.01) {
+      ctx.beginPath(); ctx.arc(bx, by, (7 + 9 * (1 - pr)) * dpr, 0, Math.PI * 2);
+      ctx.strokeStyle = `rgba(125, 211, 252, ${(0.85 * pr).toFixed(3)})`; ctx.lineWidth = 2 * dpr; ctx.stroke();
+    }
+    ctx.beginPath(); ctx.arc(bx, by, (4.0 + 0.8 * beat) * dpr, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(14, 165, 233, 0.42)'; ctx.fill();
+    ctx.strokeStyle = '#7dd3fc'; ctx.lineWidth = 1.6 * dpr; ctx.stroke();
+  }
+
+  // 4) 황금 열차량 픽업 위치 — 펄스 금색 별 (주변 모드에서 화면 밖이면 가장자리에 고정)
+  if (playing && game.carPickupNode) {
+    const tgt = game.carPickupNode;
+    let gx = tx(tgt.mx), gy = ty(tgt.my);
+    const margin = 9 * dpr;
+    if (!inView(gx, gy, margin)) { const c = clampPt(gx, gy, margin); gx = c[0]; gy = c[1]; }
+    const pulse = 0.5 + 0.5 * Math.sin(time * 6);
+    const gr = (10 + 5 * pulse) * dpr;
+    const grd = ctx.createRadialGradient(gx, gy, 0, gx, gy, gr);
+    grd.addColorStop(0, 'rgba(254, 240, 138, 0.95)');
+    grd.addColorStop(0.4, 'rgba(251, 191, 36, 0.5)');
+    grd.addColorStop(1, 'rgba(251, 191, 36, 0)');
+    ctx.fillStyle = grd; ctx.beginPath(); ctx.arc(gx, gy, gr, 0, Math.PI * 2); ctx.fill();
+    mmStarPath(ctx, gx, gy, (5.3 + 1.2 * pulse) * dpr, (2.3 + 0.5 * pulse) * dpr, time * 0.6);
+    ctx.fillStyle = MM_GOLD; ctx.fill();
+    ctx.lineWidth = 1.2 * dpr; ctx.strokeStyle = '#7c2d12'; ctx.stroke();
+  }
+
+  // 5) 추격 열차 2대 — 빨간 점
+  if (g && game.chasers && game.chasers.length) {
+    for (const c of game.chasers) {
+      let x = tx(mmMapX(c.x)), y = ty(mmMapY(c.z));
+      const margin = 5 * dpr;
+      if (!inView(x, y, margin)) { const q = clampPt(x, y, margin); x = q[0]; y = q[1]; }
+      const rr = 3.4 * dpr;
+      ctx.beginPath(); ctx.arc(x, y, rr + 1.5 * dpr, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(5, 8, 18, 0.9)'; ctx.fill();
+      ctx.beginPath(); ctx.arc(x, y, rr, 0, Math.PI * 2);
+      ctx.fillStyle = MM_CHASER; ctx.fill();
+      ctx.lineWidth = 1.1 * dpr; ctx.strokeStyle = '#fecaca'; ctx.stroke();
+    }
+  }
+
+  // 6) 내 열차 — 진행 방향 화살표 (KTX 블루 / SRT 버건디 + 시안 테두리)
+  {
+    const px = tx(pmx), py = ty(pmy);
+    const ang = Math.atan2(Math.cos(p.heading), Math.sin(p.heading));   // 지도 +y = 남쪽
+    ctx.beginPath(); ctx.arc(px, py, 7.5 * dpr, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(56, 189, 248, 0.25)'; ctx.fill();
+    ctx.save(); ctx.translate(px, py); ctx.rotate(ang);
+    const L = 8.2 * dpr, Wd = 5.2 * dpr;
+    ctx.beginPath();
+    ctx.moveTo(L, 0); ctx.lineTo(-L * 0.72, Wd); ctx.lineTo(-L * 0.3, 0); ctx.lineTo(-L * 0.72, -Wd);
+    ctx.closePath();
+    ctx.fillStyle = game.selectedTrain === 'srt' ? MM_SRT_FILL : MM_KTX_FILL; ctx.fill();
+    ctx.lineWidth = 1.7 * dpr; ctx.strokeStyle = '#7dd3fc'; ctx.stroke();
+    ctx.restore();
+  }
+
+  // 7) 헤더: 현재역 이름
+  if (ui.mmStation) {
+    const near = _nearestNode;
+    const txt = near ? ('🚉 ' + near.label) : '🚉 —';
+    if (ui.mmStation.textContent !== txt) ui.mmStation.textContent = txt;
+  }
 }
 
 // ============================================================================
@@ -2544,6 +2856,7 @@ function bindInput() {
     camera.aspect = W / H;
     camera.updateProjectionMatrix();
     renderer.setSize(W, H);
+    layoutMinimap();
   });
 }
 
@@ -2574,6 +2887,7 @@ function animate(nowMs) {
   updateLabels(dt);
   syncBranchHud(false);
   if (game.state === State.PLAYING) syncHud();
+  updateMinimap(dt, time);
   renderer.render(scene, camera);
 }
 
@@ -2589,6 +2903,7 @@ function boot() {
   game = createGameState();
   initUi();
   bindInput();
+  initMinimap();
   updateBadge();
   selectTrain(game.selectedTrain);
   document.body.classList.add('in-menu');
@@ -2634,6 +2949,30 @@ function boot() {
       return true;
     },
     debugCollect() { if (game.state === State.PLAYING && game.carPickupNode) gainCar(game.carPickupNode); },
+    // 검증용: 미니맵 상태(모드·확대·카드/캔버스 영역·각 마커의 캔버스 픽셀 좌표)
+    minimap() {
+      const rectOf = (el) => { if (!el) return null; const b = el.getBoundingClientRect(); return { l: Math.round(b.left), t: Math.round(b.top), r: Math.round(b.right), b: Math.round(b.bottom), w: Math.round(b.width), h: Math.round(b.height) }; };
+      const v = MM.view, cw = MM.canvas ? MM.canvas.width : 0, ch = MM.canvas ? MM.canvas.height : 0;
+      const toPx = (mx, my) => (v.vw > 0 && cw > 0) ? [+(((mx - v.vx0) * cw) / v.vw).toFixed(1), +(((my - v.vy0) * ch) / v.vh).toFixed(1)] : null;
+      const p = game.player, up = game.state === State.PLAYING ? game.upcoming : null;
+      const g = game.graph;
+      return {
+        mode: MM.mode, zoom: +MM.zoom.toFixed(3), dpr: MM.dpr, cssW: Math.round(MM.cssW), cssH: Math.round(MM.cssH),
+        bg: MM.bg ? { w: MM.bg.width, h: MM.bg.height } : null,
+        card: rectOf(ui.minimap), canvas: rectOf(MM.canvas), canvasPx: { w: cw, h: ch },
+        view: { vx0: Math.round(v.vx0), vy0: Math.round(v.vy0), vw: Math.round(v.vw), vh: Math.round(v.vh) },
+        station: ui.mmStation ? ui.mmStation.textContent : '',
+        playerPx: g ? toPx(mmMapX(p.x), mmMapY(p.z)) : null,
+        playerHeadingDeg: Math.round(Math.atan2(Math.cos(p.heading), Math.sin(p.heading)) * 180 / Math.PI),
+        goldenPx: (g && game.carPickupNode) ? toPx(game.carPickupNode.mx, game.carPickupNode.my) : null,
+        goldenName: game.carPickupNode ? game.carPickupNode.label : null,
+        chaserPx: g ? game.chasers.map((c) => toPx(mmMapX(c.x), mmMapY(c.z))) : [],
+        branchPx: (g && up) ? toPx(g.nodes[up.nodeId].mx, g.nodes[up.nodeId].my) : null,
+        branchNode: (g && up) ? g.nodes[up.nodeId].label : null,
+        branchIndex: up ? up.index : -1, branchCount: up ? up.options.length : 0,
+        branchSelected: up ? g.nodes[up.selected.to].label : null
+      };
+    },
     debugTarget(label) {
       const n = game.graph && game.graph.nodes.find((x) => x.label === label);
       if (n && game.state === State.PLAYING) setCarPickup(n);

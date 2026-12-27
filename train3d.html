@@ -16,7 +16,7 @@
 
   조작
     W / ↑ : 전진        S / ↓ : 후진(브레이크)
-    Space : 부스터      Q : 다가올 분기역 선로 전환(선택지 순환)
+    Space : 부스터      Q : 다가오는 분기역 선로 전환(주행 중 언제든 후보 선로 순환, Shift+Q 역순)
     마우스 드래그 : 3D 카메라 회전,  휠 : 줌
     V (또는 화면의 시점 버튼) : 추적(3인칭) ↔ 탑뷰 전환
     화면 하단 버튼(전진/후진/분기/부스터)은 터치 기기용.
@@ -68,6 +68,16 @@
   .lbl-major {
     color: #eef2f7; background: rgba(15, 23, 42, .6); border: 1px solid rgba(148, 163, 184, .35);
     font-size: 11.5px; font-weight: 600; padding: 2px 7px; border-radius: 6px;
+  }
+  /* 분기 후보 선로 이름표 : 선택된 선로(시안) vs 다른 후보(주황) */
+  .lbl-branch {
+    background: rgba(15, 23, 42, .84); border: 1px solid rgba(251, 146, 60, .9); color: #fed7aa;
+    padding: 2px 8px; border-radius: 8px; font-size: 12px; font-weight: 800; box-shadow: 0 1px 6px rgba(0, 0, 0, .5);
+  }
+  .lbl-branch.sel {
+    background: linear-gradient(180deg, #0ea5e9, #0369a1); border: 1.5px solid #e0f2fe; color: #ffffff;
+    padding: 4px 12px; border-radius: 999px; font-size: 14px; font-weight: 900;
+    box-shadow: 0 0 18px rgba(56, 189, 248, .9), 0 2px 8px rgba(0, 0, 0, .5);
   }
 
   /* ---------- HUD ---------- */
@@ -128,6 +138,33 @@
     transition: opacity .25s, transform .25s; pointer-events: none; white-space: nowrap; max-width: 94vw; overflow: hidden; text-overflow: ellipsis;
   }
   #toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+  /* ---------- 분기 HUD (Q 선로 전환 현황 : 주행 내내 표시) ---------- */
+  #branchHud {
+    position: absolute; left: 50%; bottom: 54px; transform: translateX(-50%);
+    display: flex; align-items: center; gap: 9px; max-width: 95vw;
+    background: rgba(8, 15, 30, .86); border: 1.5px solid rgba(56, 189, 248, .8); border-radius: 14px;
+    padding: 7px 14px; font-size: 13px; font-weight: 800; color: #e0f2fe;
+    box-shadow: 0 6px 24px rgba(0, 0, 0, .45); backdrop-filter: blur(6px); white-space: nowrap;
+  }
+  #branchHud.hidden { display: none; }
+  #branchHud.flash { animation: branchFlash .5s ease-out; }
+  @keyframes branchFlash {
+    0% { border-color: #ffffff; box-shadow: 0 0 0 0 rgba(56, 189, 248, .95), 0 0 26px rgba(56, 189, 248, .85); transform: translateX(-50%) scale(1.07); }
+    100% { border-color: rgba(56, 189, 248, .8); box-shadow: 0 0 0 16px rgba(56, 189, 248, 0), 0 6px 24px rgba(0, 0, 0, .45); transform: translateX(-50%) scale(1); }
+  }
+  #branchHud .bh-node { color: #7dd3fc; font-size: 14px; }
+  #branchHud .bh-node i { font-style: normal; font-weight: 700; color: #94a3b8; font-size: 11.5px; }
+  #branchHud .bh-q { color: #e2e8f0; }
+  #branchHud .bh-cnt { color: #fde68a; }
+  #branchHud .bh-sel {
+    color: #ffffff; background: linear-gradient(180deg, #0ea5e9, #0369a1); padding: 3px 11px; border-radius: 999px;
+    box-shadow: 0 0 12px rgba(56, 189, 248, .7);
+  }
+  #branchHud .bh-opts { color: #cbd5e1; font-weight: 700; font-size: 12px; }
+  #branchHud .bh-opt { color: #fcd34d; }
+  #branchHud .bh-opt.on { color: #7dd3fc; text-decoration: underline; text-underline-offset: 3px; }
+  #branchHud .bh-sep { color: #475569; }
 
   #hint {
     position: absolute; bottom: 14px; left: 50%; transform: translateX(-50%);
@@ -219,6 +256,8 @@
     .hud-right { grid-area: right; }
     #hint { display: none; }
     #toast { top: 132px; }
+    #branchHud { bottom: 150px; font-size: 12px; padding: 6px 10px; gap: 6px; }
+    #branchHud .bh-opts { display: none; }
     .slot { width: 38px; height: 26px; }
     .slot svg { width: 29px; height: 17px; }
     .tbtn { width: 60px; height: 60px; }
@@ -245,6 +284,14 @@
   <div id="lblMajor4" class="lbl lbl-major"></div>
   <div id="lblMajor5" class="lbl lbl-major"></div>
   <div id="lblJunction" class="lbl lbl-junction"></div>
+  <div id="lblBr0" class="lbl lbl-branch"></div>
+  <div id="lblBr1" class="lbl lbl-branch"></div>
+  <div id="lblBr2" class="lbl lbl-branch"></div>
+  <div id="lblBr3" class="lbl lbl-branch"></div>
+  <div id="lblBr4" class="lbl lbl-branch"></div>
+  <div id="lblBr5" class="lbl lbl-branch"></div>
+  <div id="lblBr6" class="lbl lbl-branch"></div>
+  <div id="lblBr7" class="lbl lbl-branch"></div>
   <div id="lblNear" class="lbl lbl-near"></div>
   <div id="lblGold" class="lbl lbl-gold"></div>
 </div>
@@ -284,7 +331,8 @@
   </div>
 
   <div id="toast"></div>
-  <div id="hint">W/S 전진·후진 · Space 부스터 · Q 분기 · 드래그 회전 · 휠 줌 · V 시점</div>
+  <div id="branchHud" class="hidden"></div>
+  <div id="hint">W/S 전진·후진 · Space 부스터 · Q 선로 전환(Shift+Q 역순) · 드래그 회전 · 휠 줌 · V 시점</div>
 
   <div id="touchControls">
     <div class="tgroup">
@@ -1397,6 +1445,9 @@ function createGameState() {
     trail: [], odo: 0, maxOdo: 0,
     distField: null, distFieldTarget: -1, distFieldTimer: 0,
     minChaserDist: Infinity,
+    branchChoices: new Map(),   // (분기역, 들어온 역) 쌍마다 Q로 고른 다음 역
+    branchPulse: 0,             // Q를 누른 직후 3D 분기 강조 펄스(1 → 0)
+    upcoming: null,             // 이번 프레임의 다가오는 분기(계산 결과 캐시)
     cam: { mode: 'follow', yaw: 0, yawOffset: 0, pitch: 0.38, dist: 40, topHeight: 200, look: new THREE.Vector3(0, 0, 0), initialized: false }
   };
 }
@@ -1429,6 +1480,10 @@ function resetWorld() {
   game.collectedCars = 0;
   game.carPickupNodeId = null; game.carPickupNode = null;
   game.minChaserDist = Infinity;
+  game.branchChoices.clear(); game.branchPulse = 0; game.upcoming = null;
+  removeBranchViz();
+  if (ui.branchHud) { ui.branchHud.classList.add('hidden'); }
+  _branchHudSig = '';
   game.input.throttle = false; game.input.brake = false; game.input.boost = false;
 
   const g = game.graph;
@@ -1603,59 +1658,296 @@ function checkCarPickup(forceNodeId) {
   gainCar(node);
 }
 
-// --- 분기 전환 (2D의 toggleNextJunction 이식) --------------------------------
+// --- 분기 전환(Q) — 진행 방향 기준 '모든 후보 선로'를 주행 중 언제든지 순환 -----
+// 선택 상태는 (분기역, 들어온 역) 쌍마다 'Q로 고른 다음 역'으로 기억한다(game.branchChoices).
+// 저장된 값이 없으면 '곧게 가는 선로'(진행 방향과 가장 가까운 선로)가 기본 선택이다.
+function branchKey(nodeId, prevId) { return nodeId * 100000 + prevId; }
+
+// 분기역 nodeId 에 prevId 쪽에서 들어왔을 때 갈 수 있는 모든 후보 선로.
+// 진행 방향 기준 왼쪽(rel<0) → 오른쪽(rel>0) 순으로 정렬해 돌려준다.
+function getBranchOptions(nodeId, prevId) {
+  const g = game.graph, node = g.nodes[nodeId], prevNode = g.nodes[prevId];
+  const inAngle = Math.atan2(node.z - prevNode.z, node.x - prevNode.x);
+  return node.neighbors
+    .filter((e) => e.to !== prevId)
+    .map((e) => {
+      const dst = g.nodes[e.to];
+      const dx = dst.x - node.x, dz = dst.z - node.z;
+      const len = Math.hypot(dx, dz) || 1;
+      const outAngle = Math.atan2(dz, dx);
+      let rel = outAngle - inAngle;
+      while (rel > Math.PI) rel -= Math.PI * 2;
+      while (rel < -Math.PI) rel += Math.PI * 2;
+      return { to: e.to, rel, len, ux: dx / len, uz: dz / len, lineName: e.lineName, color: e.color };
+    })
+    .sort((a, b) => a.rel - b.rel);
+}
+// 기본 선택 = 진행 방향에서 가장 덜 꺾이는 선로(직진)
+function defaultBranchIndex(options) {
+  if (options.length < 2) return 0;
+  let best = 0, bestAbs = Infinity;
+  for (let i = 0; i < options.length; i++) {
+    const a = Math.abs(options[i].rel);
+    if (a < bestAbs) { bestAbs = a; best = i; }
+  }
+  return best;
+}
+// 선택을 소비하지 않고 계산만 하는 다음 역(앞으로 지나갈 직선 구간 탐색용)
+function plainNextNode(currId, prevId) {
+  const node = game.graph.nodes[currId];
+  const options = getBranchOptions(currId, prevId);
+  if (options.length === 0) return prevId;                     // 막다른 역 → 되돌아감
+  if (options.length === 1 || !node.isJunction) return options[0].to;
+  return options[defaultBranchIndex(options)].to;
+}
+// 실제로 역에 도착했을 때 다음 역을 결정하고, 그 분기에 저장된 Q 선택을 소비한다.
 function choosePlayerNextNode(currId, prevId) {
   const node = game.graph.nodes[currId];
-  const options = node.neighbors.filter((e) => e.to !== prevId);
+  const options = getBranchOptions(currId, prevId);
   if (options.length === 0) return prevId;
-  const idx = ((node.switchIndex % options.length) + options.length) % options.length;
-  return options[idx].to;
+  if (options.length === 1 || !node.isJunction) return options[0].to;
+  const key = branchKey(currId, prevId);
+  let index = defaultBranchIndex(options);
+  if (game.branchChoices.has(key)) {
+    const stored = game.branchChoices.get(key);
+    const k = options.findIndex((o) => o.to === stored);
+    if (k >= 0) index = k;
+    game.branchChoices.delete(key);
+  }
+  return options[index].to;
 }
-function getUpcomingJunction() {
+// 지금 진행 방향에서 다가오는(또는 지금 진입 중인) 분기역과 모든 후보 선로.
+// 정거장 수 제한 없이 다음 분기역까지 탐색하므로 주행 중 어느 위치에서도 Q가 동작한다.
+function getUpcomingBranch() {
   if (!game.graph) return null;
   const g = game.graph, p = game.player;
   const movingReverse = p.velocity < -5;
   let currId = movingReverse ? p.from : p.to;
   let prevId = movingReverse ? p.to : p.from;
-  for (let hop = 0; hop < 4; hop++) {
+  const path = [];
+  const seen = new Set();
+  for (let hop = 0; hop < 120; hop++) {
     const node = g.nodes[currId];
-    if (node.isJunction) return { nodeId: currId, prevId };
-    const nextId = choosePlayerNextNode(currId, prevId);
+    path.push(currId);
+    const options = getBranchOptions(currId, prevId);
+    if (node.isJunction && options.length >= 2) {
+      const key = branchKey(currId, prevId);
+      let index = defaultBranchIndex(options), chosenByQ = false;
+      if (game.branchChoices.has(key)) {
+        const k = options.findIndex((o) => o.to === game.branchChoices.get(key));
+        if (k >= 0) { index = k; chosenByQ = true; }
+      }
+      return { nodeId: currId, prevId, hop, movingReverse, options, index, chosenByQ, path, selected: options[index] };
+    }
+    const sk = branchKey(currId, prevId);
+    if (seen.has(sk)) return null;
+    seen.add(sk);
+    const nextId = plainNextNode(currId, prevId);
     prevId = currId; currId = nextId;
   }
   return null;
 }
+function getUpcomingJunction() {
+  const up = getUpcomingBranch();
+  return up ? { nodeId: up.nodeId, prevId: up.prevId, hop: up.hop } : null;
+}
+// Q: 다가오는 분기역의 선택을 다음 후보 선로로 돌린다(delta<0 이면 역순).
 function toggleNextJunction(delta) {
   if (game.state !== State.PLAYING) return;
-  const target = getUpcomingJunction();
-  if (!target) return;
   const g = game.graph;
-  const node = g.nodes[target.nodeId];
-  const prevNode = g.nodes[target.prevId];
-  const inAngle = Math.atan2(node.z - prevNode.z, node.x - prevNode.x);
-  // 진행 방향 기준 왼쪽(-PI) ~ 오른쪽(+PI) 순으로 분기 선택지 정렬
-  const options = node.neighbors
-    .filter((e) => e.to !== target.prevId)
-    .map((e) => {
-      const dst = g.nodes[e.to];
-      const outAngle = Math.atan2(dst.z - node.z, dst.x - node.x);
-      let rel = outAngle - inAngle;
-      while (rel > Math.PI) rel -= Math.PI * 2;
-      while (rel < -Math.PI) rel += Math.PI * 2;
-      return { to: e.to, rel };
-    })
-    .sort((a, b) => a.rel - b.rel);
-  if (options.length < 2) { showToast('🔀 이 역은 분기할 선로가 없습니다'); return; }
-  const currentChoice = choosePlayerNextNode(target.nodeId, target.prevId);
-  const curIdx = Math.max(0, options.findIndex((o) => o.to === currentChoice));
-  const nextIdx = (curIdx + delta + options.length) % options.length;
-  const chosenTo = options[nextIdx].to;
-  const rawOptions = node.neighbors.filter((e) => e.to !== target.prevId);
-  const rawIdx = rawOptions.findIndex((e) => e.to === chosenTo);
-  if (rawIdx >= 0) {
-    node.switchIndex = rawIdx;
-    game.switchCount += 1;
-    showToast(`🔀 ${node.label} → ${g.nodes[chosenTo].label} 방향으로 전환`);
+  const up = getUpcomingBranch();
+  if (!up) { showToast('🔀 전환할 다음 분기역이 없습니다'); return; }
+  const node = g.nodes[up.nodeId];
+  const n = up.options.length;
+  if (n < 2) { showToast(`🔀 ${node.label}은 분기할 선로가 없습니다`); return; }
+  const d = delta < 0 ? -1 : 1;
+  const nextIdx = ((up.index + d) % n + n) % n;
+  const chosen = up.options[nextIdx];
+  game.branchChoices.set(branchKey(up.nodeId, up.prevId), chosen.to);
+  game.switchCount += 1;
+  game.branchPulse = 1;
+  showToast(`🔀 ${node.label} → ${g.nodes[chosen.to].label} 방향으로 전환 (${nextIdx + 1}/${n})`);
+  // 누른 그 프레임에 3D 분기 표시·이름표·HUD 를 즉시 갱신한다.
+  game.upcoming = getUpcomingBranch();
+  if (game.upcoming) {
+    rebuildBranchViz(game.upcoming);
+    updateBranchLabels(game.upcoming);
+    syncBranchHud(true);
+  }
+}
+
+// --- 3D 분기 시각화: 선택된 선로(시안 발광) vs 다른 후보 선로(주황 점선) ---------
+const BRANCH_SEL_HEX = 0x38bdf8;    // 선택된(지금 가는) 선로 — 시안
+const BRANCH_OTHER_HEX = 0xff9d2e;  // 다른 후보 선로 — 주황/앰버
+let branchVizGroup = null;
+let branchVizKey = '';
+
+// 분기 후보 선로를 그리는 길이(분기역에서 화살촉까지). 너무 짧은 구간은 역 앞까지만.
+function branchSpan(len, isSel) {
+  return Math.max(14, Math.min(len - 6, isSel ? 90 : 74));
+}
+function disposeObject3D(obj) {
+  obj.traverse((o) => {
+    if (o.geometry) o.geometry.dispose();
+    if (o.material) { if (Array.isArray(o.material)) o.material.forEach((m) => m.dispose()); else o.material.dispose(); }
+  });
+}
+function removeBranchViz() {
+  if (branchVizGroup) { scene.remove(branchVizGroup); disposeObject3D(branchVizGroup); branchVizGroup = null; }
+  branchVizKey = '';
+}
+// 평면 띠/삼각형을 정점 배열에 직접 추가한다 (한 재질 = 한 메시로 그려 드로우콜 절약)
+function pushFlatQuad(arr, ax, az, bx, bz, th, y) {
+  const dx = bx - ax, dz = bz - az, L = Math.hypot(dx, dz) || 1;
+  const nx = (-dz / L) * th * 0.5, nz = (dx / L) * th * 0.5;
+  arr.push(
+    ax + nx, y, az + nz, bx + nx, y, bz + nz, bx - nx, y, bz - nz,
+    ax + nx, y, az + nz, bx - nx, y, bz - nz, ax - nx, y, az - nz
+  );
+}
+function pushFlatTri(arr, ax, az, bx, bz, cx, cz, y) {
+  arr.push(ax, y, az, bx, y, bz, cx, y, cz);
+}
+function rebuildBranchViz(up) {
+  if (!scene) return;
+  removeBranchViz();
+  const g = game.graph, node = g.nodes[up.nodeId], p = game.player;
+  branchVizKey = up.nodeId + '|' + up.prevId + '|' + up.index;
+  const group = new THREE.Group();
+  const Y = TRACK_Y + 0.62;
+  const selPos = [], othPos = [];
+
+  // 1) 지금 타고 가는 길: 기관차 → 다음 역 → … → 분기역까지 시안 라인
+  let fx = p.x, fz = p.z;
+  for (const id of up.path) {
+    const n = g.nodes[id];
+    pushFlatQuad(selPos, fx, fz, n.x, n.z, 1.15, Y - 0.08);
+    fx = n.x; fz = n.z;
+  }
+
+  // 2) 분기역에서 뻗는 모든 후보 선로(점선 가이드 + 셰브론 + 화살촉)
+  for (let k = 0; k < up.options.length; k++) {
+    const o = up.options[k];
+    const isSel = k === up.index;
+    const arr = isSel ? selPos : othPos;
+    const span = branchSpan(o.len, isSel);
+    const P = (s, r) => [node.x + o.ux * s - o.uz * r, node.z + o.uz * s + o.ux * r];
+    // 점선 가이드
+    const dashLen = isSel ? 5.5 : 5.0, gap = isSel ? 3.2 : 4.0, th = isSel ? 1.25 : 1.05;
+    for (let s = 4; s < span - dashLen; s += dashLen + gap) {
+      const a = P(s, 0), b = P(s + dashLen, 0);
+      pushFlatQuad(arr, a[0], a[1], b[0], b[1], th, Y);
+    }
+    // 방향 셰브론(▶ 꺾쇠)
+    const back = isSel ? 6.4 : 5.8, hw = isSel ? 4.6 : 4.2, cth = isSel ? 1.6 : 1.35, space = isSel ? 12.5 : 12.5;
+    for (let s = 12 + back; s < span - 1; s += space) {
+      const l = P(s - back, -hw), t = P(s, 0), r = P(s - back, hw);
+      pushFlatQuad(arr, l[0], l[1], t[0], t[1], cth, Y + 0.12);
+      pushFlatQuad(arr, t[0], t[1], r[0], r[1], cth, Y + 0.12);
+    }
+    // 화살촉
+    const tip = span + (isSel ? 9 : 7), ahw = isSel ? 5.0 : 4.2;
+    const tp = P(tip, 0), b1 = P(span, -ahw), b2 = P(span, ahw);
+    pushFlatTri(arr, tp[0], tp[1], b1[0], b1[1], b2[0], b2[1], Y + 0.12);
+  }
+
+  const toGeo = (arr) => {
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(arr, 3));
+    geo.computeBoundingSphere();
+    return geo;
+  };
+  const selMat = new THREE.MeshBasicMaterial({ color: BRANCH_SEL_HEX, transparent: true, opacity: 0.95, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false, fog: false });
+  const othMat = new THREE.MeshBasicMaterial({ color: BRANCH_OTHER_HEX, transparent: true, opacity: 0.95, side: THREE.DoubleSide, depthWrite: false, toneMapped: false, fog: false });
+  if (selPos.length) { const m = new THREE.Mesh(toGeo(selPos), selMat); m.renderOrder = 6; m.frustumCulled = false; group.add(m); }
+  if (othPos.length) { const m = new THREE.Mesh(toGeo(othPos), othMat); m.renderOrder = 5; m.frustumCulled = false; group.add(m); }
+
+  // 3) 선택된 방향 3D 콘 + 분기역 링 + 글로우
+  const sel = up.selected;
+  const span = branchSpan(sel.len, true);
+  const cone = new THREE.Mesh(new THREE.ConeGeometry(2.4, 7.2, 16), new THREE.MeshBasicMaterial({ color: 0x7dd3fc, toneMapped: false, fog: false }));
+  cone.position.set(node.x + sel.ux * (span + 8), TRACK_Y + 1.9, node.z + sel.uz * (span + 8));
+  cone.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), new THREE.Vector3(sel.ux, 0, sel.uz));
+  cone.renderOrder = 7; group.add(cone);
+
+  const ring = new THREE.Mesh(new THREE.TorusGeometry(6.4, 0.6, 8, 30), new THREE.MeshBasicMaterial({ color: BRANCH_SEL_HEX, toneMapped: false, transparent: true, opacity: 0.95, fog: false }));
+  ring.geometry.rotateX(Math.PI / 2);
+  ring.position.set(node.x, TRACK_Y + 1.05, node.z);
+  ring.renderOrder = 7; group.add(ring);
+
+  if (!GLOW_TEX) GLOW_TEX = makeGlowTexture();
+  const glowJ = new THREE.Sprite(new THREE.SpriteMaterial({ map: GLOW_TEX, color: 0x38bdf8, transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending, depthWrite: false, depthTest: false, toneMapped: false, fog: false }));
+  glowJ.position.set(node.x, TRACK_Y + 4, node.z); glowJ.scale.set(16, 16, 1); glowJ.renderOrder = 30; group.add(glowJ);
+
+  group.userData = { selMat, othMat, cone, ring, glowJ };
+  scene.add(group);
+  branchVizGroup = group;
+}
+// 매 프레임: 다가오는 분기를 다시 계산해 3D 표시를 갱신하고 Q 펄스를 애니메이션한다.
+function updateBranchViz(dt, time) {
+  if (game.branchPulse > 0) game.branchPulse = Math.max(0, game.branchPulse - dt * 1.5);
+  const up = game.state === State.PLAYING ? getUpcomingBranch() : null;
+  game.upcoming = up;
+  if (!up) { if (branchVizGroup) branchVizGroup.visible = false; return; }
+  const key = up.nodeId + '|' + up.prevId + '|' + up.index;
+  if (!branchVizGroup || key !== branchVizKey) rebuildBranchViz(up);
+  const grp = branchVizGroup; if (!grp) return;
+  grp.visible = true;
+  const u = grp.userData;
+  const beat = 0.5 + 0.5 * Math.sin(time * 5.2);
+  const pulse = game.branchPulse;
+  u.selMat.opacity = clamp(0.7 + 0.25 * beat + pulse * 0.4, 0, 1);
+  u.othMat.opacity = clamp(0.95 - 0.16 * beat, 0, 1);
+  u.cone.scale.setScalar(1 + 0.14 * beat + pulse * 0.55);
+  u.ring.scale.setScalar(1 + 0.08 * beat + pulse * 0.45);
+  u.glowJ.scale.setScalar(15 + 4 * beat + pulse * 14);
+  u.ring.material.opacity = 0.65 + 0.35 * beat;
+}
+// 3D 분기 화살표 머리 위의 역 이름표(선택됨 ▶ / 후보 ○)
+function updateBranchLabels(up) {
+  const arr = ui.branchLabels; if (!arr) return;
+  if (!up) { for (const el of arr) el.style.display = 'none'; return; }
+  const g = game.graph, node = g.nodes[up.nodeId];
+  for (let i = 0; i < arr.length; i++) {
+    const el = arr[i];
+    if (i >= up.options.length) { el.style.display = 'none'; continue; }
+    const o = up.options[i];
+    const isSel = i === up.index;
+    const span = branchSpan(o.len, isSel);
+    const tx = node.x + o.ux * (span + 16), tz = node.z + o.uz * (span + 16);
+    const text = (isSel ? '선택됨 ▶ ' : '○ ') + g.nodes[o.to].label;
+    if (el.textContent !== text) el.textContent = text;
+    el.classList.toggle('sel', isSel);
+    placeLabel(el, tx, TRACK_Y + (isSel ? 24 : 13), tz, false);
+  }
+}
+// 분기 HUD: `🔀 공덕 분기 · Q 선로 전환 (1/6) · 선택됨 ▶ 대흥 · 후보: ...`
+let _branchHudSig = '';
+function syncBranchHud(flash) {
+  if (!ui.branchHud) return;
+  const up = game.upcoming;
+  if (game.state !== State.PLAYING || !up) {
+    if (!ui.branchHud.classList.contains('hidden')) ui.branchHud.classList.add('hidden');
+    _branchHudSig = '';
+    return;
+  }
+  const g = game.graph, node = g.nodes[up.nodeId];
+  const sig = up.nodeId + '|' + up.prevId + '|' + up.index + '|' + up.hop;
+  if (sig !== _branchHudSig) {
+    _branchHudSig = sig;
+    const n = up.options.length;
+    const optsHtml = up.options.map((o, k) => `<span class="bh-opt${k === up.index ? ' on' : ''}">${k === up.index ? '▶ ' : ''}${g.nodes[o.to].label}</span>`).join('<span class="bh-sep"> · </span>');
+    ui.branchHud.innerHTML =
+      `<span class="bh-node">🔀 ${node.label}${up.hop === 0 ? ' 분기' : ` <i>${up.hop}정거장 앞</i>`}</span>` +
+      `<span class="bh-q">Q 선로 전환 <b class="bh-cnt">(${up.index + 1}/${n})</b></span>` +
+      `<span class="bh-sel">선택됨 ▶ ${g.nodes[up.selected.to].label}</span>` +
+      `<span class="bh-opts">후보: ${optsHtml}</span>`;
+    ui.branchHud.classList.remove('hidden');
+  }
+  if (flash) {
+    ui.branchHud.classList.remove('flash');
+    void ui.branchHud.offsetWidth;
+    ui.branchHud.classList.add('flash');
   }
 }
 
@@ -1999,6 +2291,8 @@ function initUi() {
     junction: document.getElementById('lblJunction'),
     major: [0, 1, 2, 3, 4, 5].map((i) => document.getElementById('lblMajor' + i))
   };
+  ui.branchLabels = Array.from({ length: 8 }, (_, i) => document.getElementById('lblBr' + i));
+  ui.branchHud = document.getElementById('branchHud');
 }
 function showToast(text) {
   if (!ui.toast) return;
@@ -2088,21 +2382,19 @@ function updateLabels(dt) {
   } else {
     ui.labels.gold.style.display = 'none';
   }
-  // 3) 다가올 분기역 안내
-  const up = game.state === State.PLAYING ? getUpcomingJunction() : null;
+  // 3) 다가오는 분기역 + 후보 선로 이름표(3D 화살표 머리 위)
+  const up = game.state === State.PLAYING ? (game.upcoming || null) : null;
   if (up) {
     const node = g.nodes[up.nodeId];
-    const d = Math.hypot(node.x - p.x, node.z - p.z);
-    const opts = node.neighbors.filter((e) => e.to !== up.prevId);
-    if (d < 170 && opts.length >= 2) {
-      ui.labels.junction.textContent = `🔀 ${node.label} 분기 · Q 전환`;
-      placeLabel(ui.labels.junction, node.x, TRACK_Y + 38, node.z, false);
-    } else ui.labels.junction.style.display = 'none';
+    ui.labels.junction.textContent = `🔀 ${node.label} 분기 · Q 전환 (${up.index + 1}/${up.options.length})` + (up.hop > 0 ? ` · ${up.hop}정거장 앞` : '');
+    placeLabel(ui.labels.junction, node.x, TRACK_Y + 46, node.z, false);
   } else ui.labels.junction.style.display = 'none';
+  updateBranchLabels(up);
   // 4) 주변 주요 역·환승역 이름
   const cands = [];
   for (const n of g.nodes) {
     if (n === _nearestNode || (tgt && n.id === tgt.id) || (up && n.id === up.nodeId)) continue;
+    if (up && up.options.some((o) => o.to === n.id)) continue;
     if (!(MAJOR_STATION_NAMES.has(n.label) || n.isJunction)) continue;
     const d2 = (n.x - p.x) * (n.x - p.x) + (n.z - p.z) * (n.z - p.z);
     if (d2 < 310 * 310) cands.push([d2, n]);
@@ -2189,7 +2481,7 @@ function bindInput() {
     if (code === 'KeyW' || code === 'ArrowUp') game.input.throttle = true;
     else if (code === 'KeyS' || code === 'ArrowDown') game.input.brake = true;
     else if (code === 'Space') game.input.boost = true;
-    else if (code === 'KeyQ') toggleNextJunction(1);
+    else if (code === 'KeyQ') toggleNextJunction(e.shiftKey ? -1 : 1);
     else if (code === 'KeyV' || code === 'KeyC') toggleView();
   });
   window.addEventListener('keyup', (e) => {
@@ -2277,7 +2569,9 @@ function animate(nowMs) {
   updateChaserMeshes(time);
   updateCamera(dt, time);
   updateSunShadow();
+  updateBranchViz(dt, time);
   updateLabels(dt);
+  syncBranchHud(false);
   if (game.state === State.PLAYING) syncHud();
   renderer.render(scene, camera);
 }
@@ -2311,6 +2605,33 @@ function boot() {
     setInput(name, value) { if (name in game.input) game.input[name] = !!value; },
     toggleView,
     toggleJunction() { toggleNextJunction(1); },
+    // 검증용: 현재 다가오는 분기 상태(후보 선로·선택·HUD·이름표)
+    branch() {
+      const up = game.state === State.PLAYING ? getUpcomingBranch() : null;
+      if (!up) return null;
+      const g = game.graph;
+      return {
+        node: g.nodes[up.nodeId].label, prev: g.nodes[up.prevId].label, hop: up.hop,
+        index: up.index, count: up.options.length, chosenByQ: up.chosenByQ,
+        selected: g.nodes[up.selected.to].label, options: up.options.map((o) => g.nodes[o.to].label),
+        hud: ui.branchHud && !ui.branchHud.classList.contains('hidden') ? ui.branchHud.innerText : '',
+        labels: ui.branchLabels.filter((el) => el.style.display !== 'none').map((el) => el.textContent),
+        viz: !!branchVizGroup && branchVizGroup.visible
+      };
+    },
+    // 검증용: 플레이어를 특정 구간(from→to, t 0~1)으로 옮긴다
+    debugTeleport(fromLabel, toLabel, t) {
+      if (!game.graph) return false;
+      const g = game.graph;
+      const a = g.idByName.get(fromLabel), b = g.idByName.get(toLabel);
+      if (a === undefined || b === undefined) return false;
+      const p = game.player; p.from = a; p.to = b; p.t = t === undefined ? 0 : t; p.velocity = 0;
+      computeTrainPos(p);
+      game.branchChoices.clear();
+      game.distFieldTimer = 0;
+      initTrail();
+      return true;
+    },
     debugCollect() { if (game.state === State.PLAYING && game.carPickupNode) gainCar(game.carPickupNode); },
     debugTarget(label) {
       const n = game.graph && game.graph.nodes.find((x) => x.label === label);

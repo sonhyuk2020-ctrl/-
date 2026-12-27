@@ -2337,7 +2337,7 @@ function syncHud() {
 
 let _nearestTimer = 0, _nearestNode = null;
 const _pv = new THREE.Vector3();
-function placeLabel(el, x, y, z, clampToScreen) {
+function placeLabel(el, x, y, z, clampToScreen, minTop) {
   _pv.set(x, y, z).project(camera);
   let sx = (_pv.x * 0.5 + 0.5) * W;
   let sy = (-_pv.y * 0.5 + 0.5) * H;
@@ -2351,6 +2351,7 @@ function placeLabel(el, x, y, z, clampToScreen) {
   }
   const onScreen = !behind && sx >= 0 && sx <= W && sy >= 0 && sy <= H;
   if (!clampToScreen && !onScreen) { el.style.display = 'none'; return; }
+  if (minTop && sy < minTop) sy = minTop;   // 상단 HUD·토스트 영역에 가리지 않게
   el.style.display = 'block';
   el.style.left = sx.toFixed(1) + 'px';
   el.style.top = sy.toFixed(1) + 'px';
@@ -2387,7 +2388,7 @@ function updateLabels(dt) {
   if (up) {
     const node = g.nodes[up.nodeId];
     ui.labels.junction.textContent = `🔀 ${node.label} 분기 · Q 전환 (${up.index + 1}/${up.options.length})` + (up.hop > 0 ? ` · ${up.hop}정거장 앞` : '');
-    placeLabel(ui.labels.junction, node.x, TRACK_Y + 46, node.z, false);
+    placeLabel(ui.labels.junction, node.x, TRACK_Y + 46, node.z, false, W <= 860 ? 184 : 140);
   } else ui.labels.junction.style.display = 'none';
   updateBranchLabels(up);
   // 4) 주변 주요 역·환승역 이름

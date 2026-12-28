@@ -4,11 +4,32 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
 <title>기차게임 3D — 서울 지하철 생존 추격전</title>
+<meta name="description" content="서울 지하철 350개 역을 KTX·SRT로 달리며 황금 열차량 5량을 모으고 추격 열차를 따돌리는 3D 선로 생존 추격전.">
+<meta name="theme-color" content="#0b1220">
+<link rel="canonical" href="https://finviz-tool.onrender.com/train3d">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ctext y='52' font-size='52'%3E%F0%9F%9A%86%3C/text%3E%3C/svg%3E">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="기차게임 3D">
+<meta property="og:locale" content="ko_KR">
+<meta property="og:title" content="기차게임 3D — 서울 지하철 생존 추격전">
+<meta property="og:description" content="서울 지하철 350개 역을 KTX·SRT로 달리며 황금 열차량 5량을 모으고 추격 열차를 따돌리는 3D 선로 생존 추격전.">
+<meta property="og:url" content="https://finviz-tool.onrender.com/train3d">
+<meta property="og:image" content="https://finviz-tool.onrender.com/train3d/og-image.png">
+<meta property="og:image:type" content="image/png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="서울 지하철 선로를 달리는 KTX, 우측 상단 미니맵과 Q 분기 선택 화면">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="기차게임 3D — 서울 지하철 생존 추격전">
+<meta name="twitter:description" content="서울 지하철 350개 역을 KTX·SRT로 달리며 황금 열차량 5량을 모으고 추격 열차를 따돌리는 3D 선로 생존 추격전.">
+<meta name="twitter:image" content="https://finviz-tool.onrender.com/train3d/og-image.png">
 <!--
   ============================================================================
   기차게임 3D (Train Game 3D) — 서울 지하철 생존 추격전 프로토타입
   ----------------------------------------------------------------------------
-  · 단일 HTML 파일 (압축 없음). Three.js r160 ES module 을 CDN(importmap)으로 불러온다.
+  · 단일 HTML 파일 (압축 없음). Three.js r160 ES module 을 외부 CDN 없이 같은 오리진에서 불러온다.
+    고정 배포 https://finviz-tool.onrender.com/train3d → /train3d/three.module.js,
+    다른 경로(저장소의 train3d.html 등) → 같은 폴더의 ./three.module.js.
   · 지도 데이터(서울 350역 STATIONS / 선로 RAIL_EDGES / 한강 HAN_RIVER / 서울 경계
     KOREA_PROVINCES / 주요역 MAJOR_STATION_NAMES)는 기존 2D 기차게임의
     projects/train-game/rail_data.js 를 그대로 인라인한 것이다. (아래 RAIL DATA 블록)
@@ -464,21 +485,24 @@
     if (!window.__train3dBooted) {
       var f = document.getElementById('fatal');
       f.style.display = 'block';
-      f.textContent = '3D 엔진(Three.js)을 불러오지 못했습니다. 네트워크/CDN 연결을 확인해 주세요.';
+      f.textContent = '3D 엔진(Three.js)을 불러오지 못했습니다. 새로고침하거나 네트워크 연결을 확인해 주세요.';
     }
   }, 9000);
 </script>
 
-<script type="importmap">
-{
-  "imports": {
-    "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js"
-  }
-}
+<script>
+// Three.js r160 위치 — 외부 CDN 없이 같은 오리진에서 자체 호스팅한다.
+//   · 고정 배포 https://finviz-tool.onrender.com/train3d  ->  /train3d/three.module.js (서버 내장)
+//   · 그 밖의 경로(예: 저장소 '-'의 train3d.html, 로컬 index.html)  ->  같은 폴더의 ./three.module.js
+window.__threeUrl = (function () {
+  var p = location.pathname;
+  if (/^\/train3d\/?$/.test(p)) return '/train3d/three.module.js';
+  return './three.module.js';
+})();
 </script>
 
 <script type="module">
-import * as THREE from 'three';
+const THREE = await import(window.__threeUrl);
 
 // ============================================================================
 // RAIL DATA — projects/train-game/rail_data.js 를 그대로 인라인 (수정 없음)
